@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Patrol Path</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(94vw, 480px, calc(100vh - 300px)); }
+@supports (height: 100dvh) { :root { --side: min(94vw, 480px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+
+/* Portrait: one column; .col children flow around the board via `order`. */
+.app { display: flex; flex-direction: column; gap: 8px; width: max(var(--side), min(94vw, 340px)); }
+.col { display: contents; }
+.header { order: 1; } .subtitle { order: 2; } .info { order: 3; }
+.board { order: 4; } .scrub { order: 5; } .controls { order: 6; } .footer { order: 7; } .store-warn { order: 8; }
+
+/* Short landscape screens: board left, everything else in a column on the right. */
+body.compact .app { flex-direction: row; align-items: center; width: auto; gap: 14px; }
+body.compact .board { order: 0; }
+body.compact .col { display: flex; flex-direction: column; gap: 6px; width: 270px; }
+body.compact .title { font-size: 22px; }
+body.compact .subtitle .msg { display: none; }
+body.compact .subtitle .acts { flex: 1; }
+body.compact .subtitle .acts .btn:last-child { flex: 1; }
+
+.header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.title { font-size: clamp(22px, 7vw, 34px); font-weight: 800; line-height: 1; white-space: nowrap; }
+.scores { display: flex; gap: 6px; }
+.score-box { padding: 4px 12px; text-align: center; min-width: 62px; }
+.score-box .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.subtitle .msg { font-size: clamp(12px, 3.4vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 0 14px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: clamp(13px, 3.6vw, 14px);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.info {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  background: var(--surface, #141a2e); color: var(--muted, #9aa3c7); border-radius: 12px; padding: 5px 8px;
+  box-shadow: 0 0 0 1px var(--line, #2a3458);
+  font-size: clamp(12px, 3.6vw, 14px); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.info .grp { display: flex; align-items: center; gap: 6px; }
+.chip { padding: 2px 8px; min-width: 44px; text-align: center; }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+.board {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  align-self: center;
+  flex: none;
+  padding: 4px;
+  touch-action: none;
+  cursor: pointer;
+}
+.board svg { width: 100%; height: 100%; display: block; }
+#drone { filter: drop-shadow(0 0 1.4px #22d3ee); }
+#guards > g { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.45)); }
+
+.scrub { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.scrub input { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent, #fb7185); touch-action: manipulation; }
+.scrub .t { min-width: 46px; text-align: right; color: var(--muted, #9aa3c7); font-variant-numeric: tabular-nums; }
+
+.controls { display: flex; gap: 6px; justify-content: center; }
+.controls .btn { flex: 1; padding: 0 4px; }
+
+.footer { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.mute { padding: 0 12px; font-size: 18px; }
+
+.store-warn { display: none; font-size: 11px; text-align: center; }
+.store-warn.show { display: block; }
+
+.overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  text-align: center; padding: 12px; overflow-y: auto;
+  z-index: 100; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; cursor: default;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay.win { background: radial-gradient(circle at 50% 40%, rgba(var(--good-rgb, 52, 211, 153), 0.22), transparent 70%), rgba(9, 12, 26, 0.86); }
+.overlay .text { font-size: clamp(20px, calc(var(--side) * 0.085), 38px); font-weight: 800; margin-bottom: 8px; }
+.overlay.win .text { color: var(--good, #34d399); text-shadow: 0 0 18px rgba(var(--good-rgb, 52, 211, 153), 0.7); }
+.overlay .stars { font-size: clamp(20px, calc(var(--side) * 0.075), 34px); color: var(--gold, #fde047); text-shadow: 0 0 12px rgba(253, 224, 71, 0.6); margin-bottom: 4px; letter-spacing: 4px; }
+.overlay .sub { font-size: clamp(11px, calc(var(--side) * 0.034), 15px); line-height: 1.45; margin-bottom: 12px; max-width: 340px; color: var(--text, #e8ecff); }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel {
+  width: 230px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 32px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button {
+  min-height: 40px; border: none; padding: 0 2px;
+  font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; flex: none; }
+.panel .hint { font-size: 11px; line-height: 1.4; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300;
+  width: min(290px, 86vw);
+  border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+           calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 251, 113, 133), 0.35);
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it sets the look -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="logic">
+<div class="shell">
+<div class="app" id="app">
+  <div class="col">
+    <div class="header">
+      <div class="title">Patrol Path</div>
+      <div class="scores">
+        <div class="score-box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+        <div class="score-box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+      </div>
+    </div>
+
+    <div class="subtitle">
+      <span class="msg">Plan a route to the 🏁 that dodges every bot.</span>
+      <div class="acts">
+        <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+        <button class="btn" id="newGameBtn">New Game</button>
+      </div>
+    </div>
+
+    <div class="info">
+      <span class="grp"><span class="chip" id="lvl" title="Current level">Lv 1</span><span id="targetInfo">Target 0</span></span>
+      <span id="stepInfo">Steps 0</span>
+    </div>
+
+    <div class="scrub">
+      <button class="btn ghost" id="prevBtn" aria-label="Preview previous step">◀</button>
+      <input type="range" id="scrub" min="0" max="12" value="0" aria-label="Preview step">
+      <button class="btn ghost" id="nextBtn" aria-label="Preview next step">▶</button>
+      <span class="t" id="tInfo">t = 0</span>
+    </div>
+
+    <div class="controls">
+      <button class="btn ghost" id="undoBtn">↶ Undo</button>
+      <button class="btn ghost" id="waitBtn">⏸ Wait</button>
+      <button class="btn ghost" id="clearBtn">✕ Clear</button>
+      <button class="btn" id="goBtn">▶ Go</button>
+    </div>
+
+    <div class="footer">
+      <button class="btn mute" id="muteBtn" aria-label="Mute sound">🔊</button>
+      <a href="index.html">← All games</a>
+    </div>
+    <div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+  </div>
+
+  <div class="board" id="board">
+    <svg id="map" viewBox="0 0 100 100" aria-label="Park grid">
+      <g id="layer"></g>
+      <g id="guards"></g>
+      <g id="drone"></g>
+    </svg>
+    <div class="overlay show" id="overlay">
+      <div class="text" id="ovTitle"></div>
+      <div class="stars" id="ovStars"></div>
+      <div class="sub" id="ovBody"></div>
+      <button class="btn" id="ovBtn">Start</button>
+    </div>
+  </div>
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="20" step="1" value="1" aria-label="Level">
+
+  <div class="lab"><span>Guards</span></div>
+  <div class="seg" data-key="guards">
+    <button data-v="fewer">Fewer</button>
+    <button data-v="normal">Normal</button>
+    <button data-v="more">More</button>
+    <button data-v="max">Max</button>
+  </div>
+
+  <div class="lab"><span>Grid size</span></div>
+  <div class="seg" data-key="grid">
+    <button data-v="auto">Auto</button>
+    <button data-v="6">6</button>
+    <button data-v="7">7</button>
+    <button data-v="8">8</button>
+  </div>
+
+  <div class="lab"><span>Playback speed</span></div>
+  <div class="seg" data-key="speed">
+    <button data-v="slow">Slow</button>
+    <button data-v="normal">Normal</button>
+    <button data-v="fast">Fast</button>
+    <button data-v="turbo">Turbo</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="tracksIn"> Show guard tracks</label>
+  <button class="btn" id="newBoardBtn">New board</button>
+
+  <p class="hint">Level jumps straight to a fresh park of that difficulty; New Game starts there too. Guards and grid size make a new board at once. Hiding the tracks is harder: only the arrows and the step preview remain.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'patrol-path';
+const BASE = 100;
+const MAX_LEVEL = 20;    // slider range; play continues past it at full difficulty
+const RESERVED = 300;    // fallback px height of everything but the board (portrait)
+// neon guard colours: warm / violet / lime hues, kept clear of the cyan drone and route
+const GCOL = ['#ff5c7a', '#fbbf24', '#a78bfa', '#a3e635', '#fb923c', '#f472b6', '#60a5fa', '#fef08a'];
+const ROUTE = '#22d3ee';   // drone + planned route
+const GUARDS = { fewer: -1, normal: 0, more: 1, max: 2 };
+const GRIDS = ['auto', '6', '7', '8'];
+const SPEEDS = { slow: 650, normal: 420, fast: 250, turbo: 130 };   // ms per simulated step
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores, progress or settings
+const KEY_PREFIX = TESTING ? 'brain.__selftest.' + SLUG : 'brain.' + SLUG;
+const BEST_KEY = KEY_PREFIX + '.best';
+const LEVEL_KEY = KEY_PREFIX + '.level';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+
+let L = null, path = [], viewT = 0, boom = null, lastSig = '';
+let lvNum = 1, score = 0, best = 0, savedLv = 1;
+let phase = 'start';     // start | plan | sim | won | failed
+let simTimer = null, drawerOpen = false;
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try {
+    const k = 'brain.__probe';
+    localStorage.setItem(k, '1');
+    const ok = localStorage.getItem(k) === '1';
+    localStorage.removeItem(k);
+    return ok;
+  } catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+function readLevel() { return Math.max(1, parseInt(load(LEVEL_KEY, '1'), 10) || 1); }
+// Saved the moment they improve (never lowered), so leaving mid-level loses nothing
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+function commitLevel(n) {
+  savedLv = Math.max(savedLv, n || 1);
+  if (savedLv > readLevel()) save(LEVEL_KEY, savedLv);
+}
+function commitAll() { commitBest(); commitLevel(); }
+
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+  const lv = parseInt(s.level, 10);
+  return {
+    level: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    guards: has(GUARDS, s.guards) ? s.guards : 'normal',
+    grid: GRIDS.includes(String(s.grid)) ? String(s.grid) : 'auto',
+    speed: has(SPEEDS, s.speed) ? s.speed : 'normal',
+    tracks: s.tracks !== false,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── PRNG & MATH ───
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+const lcm = (a, b) => a / gcd(a, b) * b;
+const rotate = (arr, k) => arr.slice(k).concat(arr.slice(0, k));
+const randomSeed = () => (Math.random() * 4294967296) >>> 0;
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+// vw/vh: usable viewport after body padding; reserved: height of the rows around the board
+function computeSide(vw, vh, reserved, compact, wide) {
+  const s = compact ? Math.min(480, vh, vw - 284)
+                    : Math.min(480, vw - (wide ? 248 : 0), vh - reserved);
+  return Math.max(120, Math.floor(s));
+}
+
+// ─── GUARDS (pure) ───
+// Back-and-forth along a line: c0..cm-1, cm-2..c1 (period 2m-2). Loop: perimeter.
+function lineGuard(cells, phase) { const seq = cells.concat(cells.slice(1, -1).reverse()); return { track: cells, closed: false, seq: rotate(seq, phase % seq.length) }; }
+function loopGuard(cells, phase) { return { track: cells, closed: true, seq: rotate(cells, phase % cells.length) }; }
+function guardPos(g, t) { const n = g.seq.length; return g.seq[((t % n) + n) % n]; }
+
+// ─── GRID HELPERS (pure) ───
+function nbrs(lvl, c) {
+  const W = lvl.W, r = Math.floor(c / W), k = c % W, out = [];
+  if (r > 0) out.push(c - W); if (r < W - 1) out.push(c + W);
+  if (k > 0) out.push(c - 1); if (k < W - 1) out.push(c + 1);
+  return out.filter(x => !lvl.blocked[x]);
+}
+function isAdj(W, a, b) { const d = Math.abs(a - b); return (d === W) || (d === 1 && Math.floor(a / W) === Math.floor(b / W)); }
+function plainDist(lvl) {
+  const dist = new Array(lvl.W * lvl.W).fill(-1), q = [lvl.start];
+  dist[lvl.start] = 0;
+  for (let h = 0; h < q.length; h++) for (const v of nbrs(lvl, q[h])) if (dist[v] < 0) { dist[v] = dist[q[h]] + 1; q.push(v); }
+  return dist[lvl.goal] < 0 ? Infinity : dist[lvl.goal];
+}
+
+// ─── SIMULATION (pure) ───
+// Moving from cell a (time t-1) to b (time t) is unsafe if a guard is on b at t,
+// or a guard goes b -> a while the drone goes a -> b (head-on swap).
+function stepHazard(lvl, a, b, t) {
+  for (let i = 0; i < lvl.guards.length; i++) {
+    const g = lvl.guards[i], gp = guardPos(g, t), gq = guardPos(g, t - 1);
+    if (gp === b) return { reason: 'caught', guard: i };
+    if (gp === a && gq === b) return { reason: 'swap', guard: i };
+  }
+  return null;
+}
+function simulate(lvl, p) {
+  if (!p.length || p[0] !== lvl.start) return { ok: false, reason: 'illegal', t: 0 };
+  for (let t = 1; t < p.length; t++) {
+    const a = p[t - 1], b = p[t];
+    if (b !== a && (!isAdj(lvl.W, a, b) || lvl.blocked[b])) return { ok: false, reason: 'illegal', t };
+    const hz = stepHazard(lvl, a, b, t);
+    if (hz) return { ok: false, reason: hz.reason, guard: hz.guard, t, cell: hz.reason === 'caught' ? b : a };
+    if (b === lvl.goal) return { ok: true, t };
+  }
+  return { ok: false, reason: 'end', t: p.length - 1 };
+}
+
+// ─── SOLVER (pure) ───
+// BFS over (cell, t mod Lc); stay or move each step. Returns the cell path.
+function solveLevel(lvl, cap = 80) {
+  const n = lvl.W * lvl.W, Lc = lvl.Lc, prev = new Int32Array(n * Lc).fill(-2), depth = new Int32Array(n * Lc);
+  const s0 = lvl.start * Lc;
+  prev[s0] = -1;
+  const q = [s0];
+  for (let h = 0; h < q.length; h++) {
+    const key = q[h], cell = Math.floor(key / Lc), tm = key % Lc;
+    if (depth[key] >= cap) continue;
+    for (const nc of [cell, ...nbrs(lvl, cell)]) {
+      if (stepHazard(lvl, cell, nc, tm + 1)) continue;
+      const nk = nc * Lc + (tm + 1) % Lc;
+      if (prev[nk] !== -2) continue;
+      prev[nk] = key; depth[nk] = depth[key] + 1; q.push(nk);
+      if (nc === lvl.goal) {
+        const out = [];
+        for (let x = nk; x !== -1; x = prev[x]) out.push(Math.floor(x / Lc));
+        return out.reverse();
+      }
+    }
+  }
+  return null;
+}
+
+// ─── LEVEL GENERATOR ───
+// Smooth ramp to level 20: grid 6 → 8, guards 2 → 6, longer lines and more loops.
+function levelParams(lv) {
+  return {
+    W: Math.min(8, 6 + Math.floor((lv - 1) / 6)),
+    G: Math.min(6, 2 + Math.floor((lv - 1) / 4)),
+    obs: Math.min(0.2, 0.12 + lv * 0.004),
+    maxLen: Math.min(6, 3 + Math.floor((lv - 1) / 5)),
+    loopP: Math.min(0.5, 0.2 + lv * 0.015),
+  };
+}
+function settingsOverride(s) {
+  const o = {}, base = levelParams(1);
+  if (s.grid !== 'auto') o.W = parseInt(s.grid, 10);
+  o.dG = GUARDS[s.guards] || 0;
+  return o;
+}
+function makeLevel(W, blockedCells, start, goal, guards) {
+  const blocked = new Array(W * W).fill(0);
+  blockedCells.forEach(c => { blocked[c] = 1; });
+  const lvl = { W, blocked, start, goal, guards, Lc: guards.reduce((a, g) => lcm(a, g.seq.length), 1) };
+  lvl.plain = plainDist(lvl);
+  return lvl;
+}
+function tryGen(p, rnd) {
+  const W = p.W, ri = n => Math.floor(rnd() * n);
+  const start = ri(W) * W, goal = ri(W) * W + W - 1, blk = [];
+  for (let i = 0; i < W * W; i++) if (i !== start && i !== goal && rnd() < p.obs) blk.push(i);
+  const lvl = makeLevel(W, blk, start, goal, []);
+  if (!Number.isFinite(lvl.plain)) return null;
+  const used = new Set([start, goal]), ok = c => c >= 0 && c < W * W && !lvl.blocked[c] && !used.has(c);
+  for (let gi = 0; gi < p.G; gi++) {
+    let g = null;
+    for (let tries = 0; tries < 40 && !g; tries++) {
+      let cells;
+      if (rnd() < p.loopP) {   // rectangular loop, clockwise perimeter
+        const w = 2 + ri(2), h = 2 + ri(2), r0 = ri(W - h + 1), c0 = 1 + ri(W - 1 - w);
+        cells = [];
+        for (let c = c0; c < c0 + w; c++) cells.push(r0 * W + c);
+        for (let r = r0 + 1; r < r0 + h; r++) cells.push(r * W + c0 + w - 1);
+        for (let c = c0 + w - 2; c >= c0; c--) cells.push((r0 + h - 1) * W + c);
+        for (let r = r0 + h - 2; r > r0; r--) cells.push(r * W + c0);
+        if (rnd() < 0.5) cells.reverse();
+        if (cells.every(ok)) g = loopGuard(cells, ri(cells.length));
+      } else {                 // straight line, 3..maxLen cells, kept off the edge columns
+        const m = 3 + ri(p.maxLen - 2), horiz = rnd() < 0.5, r0 = ri(W), c0 = 1 + ri(W - 2);
+        cells = [];
+        for (let j = 0; j < m; j++) cells.push(horiz ? (c0 + j <= W - 2 ? r0 * W + c0 + j : -1) : (r0 + j < W ? (r0 + j) * W + c0 : -1));
+        if (rnd() < 0.5) cells.reverse();
+        if (cells.every(ok)) g = lineGuard(cells, ri(2 * m - 2));
+      }
+    }
+    if (!g) return null;
+    g.track.forEach(c => used.add(c));
+    lvl.guards.push(g);
+  }
+  lvl.Lc = lvl.guards.reduce((a, g) => lcm(a, g.seq.length), 1);
+  if (lvl.Lc > 240) return null;
+  const sol = solveLevel(lvl);
+  if (!sol) return null;
+  const min = sol.length - 1;
+  if (min <= lvl.plain || min > lvl.plain + 10) return null;   // must need timing, but not absurdly
+  lvl.min = min; lvl.solution = sol;
+  return lvl;
+}
+// override: { W, G, dG } – grid size, absolute or relative guard count.
+function genLevel(lv, seed, override) {
+  const o = override || {}, p = Object.assign(levelParams(lv), o), rnd = mulberry32(seed >>> 0);
+  const want = Math.max(1, Math.min(8, (o.G || p.G) + (o.dG || 0)));
+  for (let G = want; G >= 1; G--) {
+    for (let att = 0; att < 150; att++) {
+      const lvl = tryGen(Object.assign({}, p, { G }), rnd);
+      if (lvl) { lvl.level = lv; lvl.seed = seed; return lvl; }
+    }
+  }
+  throw new Error('no level found');
+}
+function levelSig(l) {
+  return l.W + '|' + l.blocked.join('') + '|' + l.start + '|' + l.goal + '|' + l.guards.map(g => g.seq.join('.')).join('/');
+}
+// A fresh park: new seed, and never identical to the previous one.
+function freshLevel(lv, prevSig, seedFn, override) {
+  let l = null;
+  for (let i = 0; i < 25; i++) { l = genLevel(lv, seedFn(), override); if (levelSig(l) !== prevSig) return l; }
+  return l;
+}
+
+// ─── PATH EDITING (pure) ───
+const MAX_STEPS = 99;
+function addStep(lvl, p, cell) {
+  const last = p[p.length - 1];
+  if (last === lvl.goal || p.length > MAX_STEPS) return null;
+  if (cell === last) return p.concat(cell);                       // wait
+  if (isAdj(lvl.W, last, cell) && !lvl.blocked[cell]) return p.concat(cell);
+  return null;
+}
+function undoStep(p) { return p.length > 1 ? p.slice(0, -1) : p; }
+function waitRuns(p) {    // [{cell, from, to}] maximal runs of the same cell
+  const runs = [];
+  p.forEach((c, t) => { const r = runs[runs.length - 1]; if (r && r.cell === c) r.to = t; else runs.push({ cell: c, from: t, to: t }); });
+  return runs;
+}
+function starsFor(used, min) { return used === min ? 3 : used <= min + 2 ? 2 : 1; }
+
+// ─── AUDIO ───
+let actx = null, muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING || muted || actx) return;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(f, d = 0.08, type = 'sine', v = 0.05, delay = 0) {
+  if (muted || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+const sfx = {
+  add: () => beep(440, 0.05, 'triangle', 0.03),
+  wait: () => beep(330, 0.06, 'triangle', 0.03),
+  bad: () => beep(150, 0.12, 'square', 0.03),
+  tick: () => beep(520, 0.04, 'sine', 0.025),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.14, 'sine', 0.05, i * 0.1)),
+  fail: () => { beep(300, 0.15, 'sawtooth', 0.03); beep(200, 0.25, 'sawtooth', 0.03, 0.15); },
+};
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), mapEl = $('map'), layerEl = $('layer'), guardsEl = $('guards'), droneEl = $('drone'), scrubEl = $('scrub');
+const overlayEl = $('overlay'), ovTitle = $('ovTitle'), ovStars = $('ovStars'), ovBody = $('ovBody'), ovBtn = $('ovBtn');
+const lvlEl = $('lvl'), lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), tracksIn = $('tracksIn');
+const panelEl = $('panel'), scrimEl = $('scrim'), gearBtn = $('gearBtn'), muteBtn = $('muteBtn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight, compact = isCompact(vw, vh), wide = isWide(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', wide);
+  if (wide && drawerOpen) closeDrawer();
+  const cs = getComputedStyle(document.body);
+  const uw = vw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const uh = vh - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  // measured fresh every time (twice: row heights can change with the width)
+  for (let pass = 0; pass < 2; pass++) {
+    const reserved = compact ? 0 : (appEl.offsetHeight - boardEl.offsetHeight) || RESERVED;
+    document.documentElement.style.setProperty('--side', computeSide(uw, uh, reserved, compact, wide) + 'px');
+  }
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function cs() { return 100 / L.W; }
+function cxy(c) { const s = cs(); return [(c % L.W + 0.5) * s, (Math.floor(c / L.W) + 0.5) * s]; }
+
+function renderBoard() {
+  const s = cs(), W = L.W, last = path[path.length - 1];
+  let h = '';
+  for (let c = 0; c < W * W; c++) {
+    const x = (c % W) * s, y = Math.floor(c / W) * s, [mx, my] = cxy(c);
+    const pond = L.blocked[c] && (c * 7) % 3 === 0;
+    const fill = c === L.goal ? 'rgba(253,224,71,.30)' : c === L.start ? 'rgba(52,211,153,.28)' : L.blocked[c] ? (pond ? 'rgba(56,189,248,.20)' : 'rgba(16,185,129,.14)') : 'rgba(140,160,255,.08)';
+    const edge = c === L.goal ? '#fde047' : c === L.start ? '#34d399' : 'rgba(140,160,255,.16)';
+    h += `<rect x="${x + 0.5}" y="${y + 0.5}" width="${s - 1}" height="${s - 1}" rx="1.4" fill="${fill}" stroke="${edge}" stroke-width="0.3"/>`;
+    if (L.blocked[c]) h += `<text x="${mx}" y="${my + s * 0.2}" font-size="${s * 0.55}" text-anchor="middle">${pond ? '💧' : '🌳'}</text>`;
+    if (c === L.goal) h += `<text x="${mx}" y="${my + s * 0.2}" font-size="${s * 0.55}" text-anchor="middle">🏁</text>`;
+  }
+  // Guard tracks (dotted) unless hidden in settings
+  if (settings.tracks) L.guards.forEach((g, i) => {
+    const pts = g.track.map(c => cxy(c).map(v => v.toFixed(2)).join(',')).join(' ');
+    h += `<${g.closed ? 'polygon' : 'polyline'} points="${pts}" fill="none" stroke="${GCOL[i]}" stroke-width="${s * 0.06}" stroke-dasharray="${s * 0.04} ${s * 0.12}" stroke-linecap="round" opacity="0.9"/>`;
+  });
+  // Planned path
+  if (path.length > 1) {
+    const pts = path.map(c => cxy(c).map(v => v.toFixed(2)).join(',')).join(' ');
+    h += `<polyline points="${pts}" fill="none" stroke="${ROUTE}" stroke-width="${s * 0.1}" stroke-linejoin="round" stroke-linecap="round" opacity="0.7"/>`;
+  }
+  // Legal next cells
+  if (phase === 'plan' && last !== L.goal) {
+    for (const nb of nbrs(L, last)) { const x = (nb % W) * s, y = Math.floor(nb / W) * s; h += `<rect x="${x + 1.3}" y="${y + 1.3}" width="${s - 2.6}" height="${s - 2.6}" rx="1.2" fill="none" stroke="#e8ecff" stroke-width="0.5" stroke-dasharray="1.2 0.9" opacity="0.8"/>`; }
+  }
+  // Step labels; waits get a ⏸ counter. Repeat visits to a cell are offset.
+  const visits = {};
+  waitRuns(path).forEach(r => {
+    const [x, y] = cxy(r.cell), k = visits[r.cell] = (visits[r.cell] || 0) + 1;
+    const lx = x - s * 0.28 + (k - 1) * s * 0.2, ly = y - s * 0.28;
+    if (r.from > 0) {
+      h += `<circle cx="${lx}" cy="${ly}" r="${s * 0.15}" fill="${ROUTE}"/><text x="${lx}" y="${ly + s * 0.06}" font-size="${s * 0.17}" text-anchor="middle" fill="#061018" font-weight="800">${r.from}</text>`;
+    }
+    if (r.to > r.from) h += `<text x="${x + s * 0.3}" y="${y + s * 0.42}" font-size="${s * 0.2}" text-anchor="middle" fill="${ROUTE}" font-weight="800">⏸${r.to - r.from}</text>`;
+  });
+  if (boom !== null) {
+    const [x, y] = cxy(boom);
+    h += `<circle cx="${x}" cy="${y}" r="${s * 0.45}" fill="none" stroke="#f87171" stroke-width="${s * 0.08}"/><text x="${x}" y="${y - s * 0.25}" font-size="${s * 0.3}" text-anchor="middle" fill="#f87171" font-weight="900">✖</text>`;
+  }
+  layerEl.innerHTML = h;
+  // HUD
+  const n = path.length - 1;
+  lvlEl.textContent = 'Lv ' + lvNum;
+  $('targetInfo').textContent = 'Target ' + L.min;
+  $('stepInfo').textContent = `Steps ${n}${last === L.goal ? ' 🏁' : ''}`;
+  const planning = phase === 'plan';
+  $('undoBtn').disabled = !planning || n === 0;
+  $('clearBtn').disabled = !planning || n === 0;
+  $('waitBtn').disabled = !planning || last === L.goal;
+  $('goBtn').disabled = !planning || n === 0;
+  scrubEl.max = Math.max(12, n + 6);
+  updateScore();
+}
+
+// Movers: guards and drone, tweened with requestAnimationFrame (transform only).
+let movers = [], moverRaf = null;
+function buildMovers() {
+  const s = cs(), r = s * 0.34;
+  guardsEl.innerHTML = L.guards.map((g, i) =>
+    `<g><circle r="${r}" fill="${GCOL[i]}" stroke="#0b0f1e" stroke-width="${s * 0.05}"/>` +
+    `<text y="${s * 0.12}" font-size="${s * 0.34}" text-anchor="middle" fill="#0b0f1e" font-weight="900">${i + 1}</text>` +
+    `<polygon class="arr" points="${r + s * 0.02},${-s * 0.1} ${r + s * 0.15},0 ${r + s * 0.02},${s * 0.1}" fill="${GCOL[i]}" stroke="#0b0f1e" stroke-width="${s * 0.02}"/></g>`).join('');
+  const q = s * 0.17;
+  droneEl.innerHTML = `<g>${[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => `<line x1="0" y1="0" x2="${a * q}" y2="${b * q}" stroke="#e8ecff" stroke-width="${s * 0.05}"/><circle cx="${a * q}" cy="${b * q}" r="${s * 0.1}" fill="#0b0f1e" stroke="${ROUTE}" stroke-width="${s * 0.035}"/>`).join('')}` +
+    `<rect x="${-s * 0.1}" y="${-s * 0.1}" width="${s * 0.2}" height="${s * 0.2}" rx="${s * 0.04}" fill="${ROUTE}" stroke="#fff" stroke-width="${s * 0.03}"/></g>`;
+  movers = [...guardsEl.children, droneEl.firstChild].map(el => ({ el, cur: null, to: null }));
+}
+function moversAt(t) {
+  const out = L.guards.map(g => cxy(guardPos(g, t)));
+  out.push(cxy(path[Math.min(t, path.length - 1)]));
+  return out;
+}
+function showTime(t, instant) {
+  viewT = Math.max(0, t);
+  scrubEl.value = viewT;
+  $('tInfo').textContent = `t = ${viewT}`;
+  const targets = moversAt(viewT);
+  L.guards.forEach((g, i) => {
+    const [a, b] = [cxy(guardPos(g, viewT)), cxy(guardPos(g, viewT + 1))];
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    movers[i].el.querySelector('.arr').setAttribute('transform', `rotate(${ang.toFixed(0)})`);
+  });
+  if (moverRaf) { cancelAnimationFrame(moverRaf); moverRaf = null; }
+  movers.forEach((m, i) => { m.from = m.cur || targets[i]; m.to = targets[i]; });
+  const paint = e => movers.forEach(m => {
+    m.cur = [m.from[0] + (m.to[0] - m.from[0]) * e, m.from[1] + (m.to[1] - m.from[1]) * e];
+    m.el.setAttribute('transform', `translate(${m.cur[0].toFixed(2)} ${m.cur[1].toFixed(2)})`);
+  });
+  if (instant) { paint(1); return; }
+  const t0 = performance.now(), dur = Math.min(260, SPEEDS[settings.speed] * 0.7);
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur);
+    paint(k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2);
+    moverRaf = k < 1 ? requestAnimationFrame(tick) : null;
+  };
+  moverRaf = requestAnimationFrame(tick);
+}
+
+function cellAt(clientX, clientY) {
+  const r = mapEl.getBoundingClientRect();
+  const c = Math.max(0, Math.min(L.W - 1, Math.floor((clientX - r.left) / r.width * L.W)));
+  const rr = Math.max(0, Math.min(L.W - 1, Math.floor((clientY - r.top) / r.height * L.W)));
+  return rr * L.W + c;
+}
+
+function updateScore() {
+  $('score').textContent = score;
+  if (score > best) commitBest();
+  $('best').textContent = Math.max(best, score);
+}
+function bumpLevel(change) {
+  lvlEl.classList.remove('bump-up', 'bump-down');
+  void lvlEl.offsetWidth;                        // restart the CSS animation
+  lvlEl.classList.add(change >= 0 ? 'bump-up' : 'bump-down');
+}
+
+// ─── OVERLAYS ───
+let ovOpen = false, ovPrimary = null;
+function showOverlay(kind, title, stars, body, btn, fn) {
+  overlayEl.className = 'overlay show' + (kind === 'win' ? ' win' : '');
+  ovTitle.textContent = title; ovStars.textContent = stars; ovBody.innerHTML = body;
+  ovBtn.textContent = btn; ovPrimary = fn;
+  ovOpen = true;
+}
+function hideOverlay() { overlayEl.className = 'overlay'; ovOpen = false; }
+function showStart() {
+  phase = 'start';
+  showOverlay('start', 'Patrol Path', '',
+    'Tap cells next to the drone to plan a route to the 🏁; tap the end again to wait.<br>Numbered bots patrol dotted tracks; arrows show where they head next.<br>Preview any step with ◀ ▶ or the slider, then press Go.<br>Never share a cell or pass head-on with a bot. ⚙ for settings.',
+    'Start · Level ' + settings.level, () => newGame());
+}
+
+// ─── LEVEL FLOW ───
+function stopSim() { if (simTimer) clearTimeout(simTimer); simTimer = null; }
+function startLevel(n) {
+  stopSim();
+  const prev = lvNum;
+  lvNum = Math.max(1, n);
+  L = freshLevel(lvNum, lastSig, randomSeed, settingsOverride(settings));
+  lastSig = levelSig(L);
+  commitLevel(lvNum);
+  path = [L.start]; boom = null; phase = 'plan';
+  hideOverlay(); buildMovers(); renderBoard(); showTime(0, true);
+  bumpLevel(lvNum - prev);
+}
+// New Game: fresh score at the chosen start level; best and progress are re-read, never lowered.
+function resetGame() {
+  stopSim();
+  score = 0;
+  best = Math.max(best, readBest());
+  savedLv = Math.max(savedLv, readLevel());
+}
+function newGame() { closeDrawer(); resetGame(); startLevel(settings.level); }
+function toPlan(t) { stopSim(); boom = null; phase = 'plan'; hideOverlay(); renderBoard(); showTime(t || 0, true); }
+
+function edit(newPath, sound) {
+  if (phase !== 'plan' || ovOpen) return;
+  if (!newPath) { sfx.bad(); return; }
+  path = newPath; sound && sound();
+  renderBoard(); showTime(path.length - 1, false);
+}
+const tapCell = c => edit(addStep(L, path, c), c === path[path.length - 1] ? sfx.wait : sfx.add);
+const doUndo = () => { if (path.length > 1) edit(undoStep(path), sfx.wait); };
+const doWait = () => tapCell(path[path.length - 1]);
+const doClear = () => { if (phase === 'plan' && !ovOpen) { path = [L.start]; renderBoard(); showTime(0, false); } };
+function scrubBy(d) { if (phase === 'plan' && !ovOpen) showTime(Math.min(+scrubEl.max, Math.max(0, viewT + d)), false); }
+
+function go() {
+  if (phase !== 'plan' || ovOpen || path.length < 2) { sfx.bad(); return; }
+  const res = simulate(L, path), ms = SPEEDS[settings.speed];
+  phase = 'sim'; renderBoard(); showTime(0, true);
+  let t = 0;
+  const step = () => {
+    t++; showTime(t, false); sfx.tick();
+    if (t < res.t) { simTimer = setTimeout(step, ms); return; }
+    if (res.ok) { simTimer = setTimeout(winLevel, ms + 50); return; }
+    if (res.cell !== undefined) { boom = res.cell; renderBoard(); }
+    simTimer = setTimeout(() => failLevel(res), ms + 250);
+  };
+  simTimer = setTimeout(step, Math.min(300, ms));
+}
+function winLevel() {
+  simTimer = null; phase = 'won';
+  const used = path.length - 1, st = starsFor(used, L.min), pts = BASE * st * lvNum;
+  score += pts;
+  commitBest();
+  commitLevel(lvNum + 1);
+  renderBoard(); sfx.win();
+  showOverlay('win', 'Delivered!', '★'.repeat(st) + '☆'.repeat(3 - st),
+    `Steps used ${used} (minimum ${L.min})<br>Level score +${pts}`, `Next: Level ${lvNum + 1}`, () => startLevel(lvNum + 1));
+}
+function failLevel(res) {
+  simTimer = null; phase = 'failed';
+  renderBoard(); sfx.fail();
+  const b = res.guard + 1;
+  const why = res.reason === 'caught' ? `Bot ${b} caught the drone at step ${res.t}.`
+    : res.reason === 'swap' ? `Head-on with bot ${b} between steps ${res.t - 1} and ${res.t}.`
+    : `The route stops at step ${res.t} before reaching the 🏁.`;
+  showOverlay('fail', 'Intercepted', '', why + '<br>Your route is kept so you can adjust it.', 'Retry level', () => toPlan(Math.max(0, res.t - 1)));
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) commitAll(); });
+window.addEventListener('pagehide', commitAll);
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.level;
+  lvlVal.textContent = settings.level;
+  tracksIn.checked = settings.tracks;
+  panelEl.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => {
+    const on = settings[seg.dataset.key] === b.dataset.v;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  }));
+}
+function openDrawer() { drawerOpen = true; panelEl.classList.add('open'); scrimEl.classList.add('show'); }
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false; panelEl.classList.remove('open'); scrimEl.classList.remove('show');
+}
+lvlIn.addEventListener('input', () => {
+  settings = sanitizeSettings(Object.assign({}, settings, { level: lvlIn.value }));
+  lvlVal.textContent = settings.level;
+  saveSettings();
+  if (phase === 'start') { showStart(); return; }
+  startLevel(settings.level);       // jump: a fresh park of that level
+});
+tracksIn.addEventListener('change', () => { settings.tracks = tracksIn.checked; saveSettings(); if (L) renderBoard(); });
+panelEl.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings = sanitizeSettings(Object.assign({}, settings, { [seg.dataset.key]: b.dataset.v }));
+  saveSettings(); renderPanel(); b.blur();
+  if ((seg.dataset.key === 'guards' || seg.dataset.key === 'grid') && phase !== 'start' && phase !== 'sim') startLevel(lvNum);
+}));
+$('newBoardBtn').addEventListener('click', () => {
+  $('newBoardBtn').blur(); closeDrawer();
+  if (phase === 'start') newGame(); else startLevel(lvNum);
+});
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+$('panelClose').addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT ───
+mapEl.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (e.button > 0) return;
+  e.preventDefault();
+  if (phase === 'plan' && !ovOpen && !drawerOpen) tapCell(cellAt(e.clientX, e.clientY));
+});
+scrubEl.addEventListener('input', () => { if (phase === 'plan') showTime(+scrubEl.value, false); else scrubEl.value = viewT; });
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;          // let the sliders/checkbox use the keys
+  if (drawerOpen) return;
+  ensureAudio();
+  if (ovOpen) {
+    if ((e.key === 'Enter' || e.key === ' ') && ovPrimary) {
+      e.preventDefault();
+      if (document.activeElement) document.activeElement.blur();
+      ovPrimary();
+    }
+    return;
+  }
+  if (phase !== 'plan') return;
+  const W = L.W, last = path[path.length - 1], dir = { ArrowUp: -W, ArrowDown: W, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (dir !== undefined) {
+    e.preventDefault();
+    const c = last + dir;
+    if (c >= 0 && c < W * W && isAdj(W, last, c)) tapCell(c); else sfx.bad();
+  } else if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') { e.preventDefault(); doUndo(); }
+  else if (e.key === 'w' || e.key === 'W') doWait();
+  else if (e.key === 'r' || e.key === 'R') doClear();
+  else if (e.key === 'Enter') { e.preventDefault(); go(); }
+  else if (e.key === '[' || e.key === ',') scrubBy(-1);
+  else if (e.key === ']' || e.key === '.') scrubBy(1);
+});
+
+// ─── BUTTONS ───
+const on = (id, fn) => $(id).addEventListener('click', () => { ensureAudio(); $(id).blur(); fn(); });
+on('newGameBtn', () => newGame());
+on('undoBtn', doUndo); on('waitBtn', doWait); on('clearBtn', doClear); on('goBtn', go);
+on('prevBtn', () => scrubBy(-1)); on('nextBtn', () => scrubBy(1));
+on('ovBtn', () => { if (ovOpen && ovPrimary) ovPrimary(); });
+function updateMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound'); }
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); if (!muted) ensureAudio(); updateMute(); muteBtn.blur(); });
+
+// ─── SELF-TEST ───
+function runSelfTest() {
+  const res = [];
+  const ck = (name, fn) => {
+    let ok = false;
+    try { ok = !!fn(); } catch (e) { name += ' (' + e.message + ')'; }
+    res.push((ok ? 'ok   ' : 'FAIL ') + name);
+  };
+  const levels = [];
+  let maxMs = 0;
+  for (let lv = 1; lv <= 20; lv++) for (let sd = 1; sd <= 2; sd++) {
+    const t0 = performance.now();
+    levels.push(genLevel(lv, sd * 977 + lv * 31));
+    maxMs = Math.max(maxMs, performance.now() - t0);
+  }
+  // worst cases: level 20 with every guard/grid knob
+  let worstMs = 0;
+  for (const gd of Object.keys(GUARDS)) for (const gr of GRIDS) {
+    const t0 = performance.now();
+    genLevel(20, 4242 + gr.length * 7 + GUARDS[gd], settingsOverride(sanitizeSettings({ guards: gd, grid: gr })));
+    worstMs = Math.max(worstMs, performance.now() - t0);
+  }
+
+  ck('generated levels are solvable and non-trivial (min > plain distance)', () => levels.every(l =>
+    l.solution && l.min === l.solution.length - 1 && Number.isFinite(l.plain) && l.min > l.plain && l.Lc <= 240));
+  ck('start/goal on opposite edges, not on tracks or obstacles', () => levels.every(l =>
+    l.start % l.W === 0 && l.goal % l.W === l.W - 1 && !l.blocked[l.start] && !l.blocked[l.goal] &&
+    l.guards.every(g => !g.track.includes(l.start) && !g.track.includes(l.goal))));
+  ck('difficulty ramps smoothly to level 20 (grid, guards, routes, loops)', () => {
+    for (let lv = 2; lv <= 20; lv++) {
+      const p = levelParams(lv - 1), q = levelParams(lv);
+      if (q.W < p.W || q.G < p.G || q.maxLen < p.maxLen || q.loopP < p.loopP || q.G - p.G > 1) return false;
+    }
+    const a = levelParams(1), b = levelParams(20);
+    return a.W === 6 && a.G === 2 && b.W === 8 && b.G === 6 && b.maxLen === 6 &&
+      levels.slice(-6).reduce((s, l) => s + l.guards.length, 0) > levels.slice(0, 6).reduce((s, l) => s + l.guards.length, 0);
+  });
+  ck('generation under 100 ms (levels 1-20 max ' + maxMs.toFixed(1) + ' ms, L20 all knobs max ' + worstMs.toFixed(1) + ' ms)', () => maxMs < 100 && worstMs < 100);
+  ck('BFS solution passes the simulator in exactly min steps', () => levels.every(l => {
+    const r = simulate(l, l.solution);
+    return r.ok && r.t === l.min;
+  }));
+  ck('ignoring bots (plain shortest route) never succeeds', () => levels.every(l => {
+    const prev = {}, q = [l.start]; prev[l.start] = -1;
+    for (let h = 0; h < q.length; h++) for (const v of nbrs(l, q[h])) if (!(v in prev)) { prev[v] = q[h]; q.push(v); }
+    const p = []; for (let x = l.goal; x !== -1; x = prev[x]) p.push(x);
+    return !simulate(l, p.reverse()).ok;
+  }));
+  ck('guard positions periodic, continuous and off obstacles', () => levels.every(l => l.guards.every(g => {
+    const n = g.seq.length;
+    for (let t = 0; t < 2 * l.Lc; t++) {
+      const a = guardPos(g, t), b = guardPos(g, t + 1);
+      if (a !== guardPos(g, t + n) || a !== guardPos(g, t + l.Lc) || !isAdj(l.W, a, b) || l.blocked[a]) return false;
+    }
+    return true;
+  })));
+  ck('no identical consecutive parks (incl. forced repeat seed)', () => {
+    const seeds = [11, 11, 11, 12]; let i = 0;
+    const fn = () => seeds[Math.min(i++, seeds.length - 1)];
+    const a = freshLevel(4, '', fn), b = freshLevel(4, levelSig(a), fn);
+    if (levelSig(a) === levelSig(b)) return false;
+    const rnd = mulberry32(3); let prev = '';
+    for (let k = 0; k < 20; k++) { const l = freshLevel(1 + (k % 8), prev, () => (rnd() * 4294967296) >>> 0); if (levelSig(l) === prev) return false; prev = levelSig(l); }
+    return true;
+  });
+
+  // Hand-made 4x4: start 4, goal 7; row 1 is 4 5 6 7.
+  const hmA = makeLevel(4, [], 4, 7, [lineGuard([1, 5, 9], 0)]);   // seq 1,5,9,5
+  ck('simulator: same-cell collision detected', () => {
+    const r = simulate(hmA, [4, 5]);
+    return !r.ok && r.reason === 'caught' && r.t === 1 && r.guard === 0;
+  });
+  const hmB = makeLevel(4, [], 4, 7, [lineGuard([7, 6, 5], 0)]);   // seq 7,6,5,6
+  ck('simulator: head-on swap detected', () => {
+    const r = simulate(hmB, [4, 5, 6]);
+    return !r.ok && r.reason === 'swap' && r.t === 2;
+  });
+  ck('simulator: waiting avoids the collision; short path fails as "end"', () => {
+    const free = makeLevel(4, [], 4, 7, []);
+    const w = simulate(hmA, [4, 4, 4, 5, 6, 7]);
+    const w2 = simulate(hmA, [4, 4, 5, 6, 7]);
+    const e = simulate(free, [4, 5]);
+    return !w.ok && w.reason === 'caught' && w2.ok && w2.t === 4 && !e.ok && e.reason === 'end' && simulate(free, [4, 5, 6, 7]).ok;
+  });
+  ck('solver handles hand-made level (min 4, solution valid)', () => {
+    const s = solveLevel(hmA);
+    return s && s.length - 1 === 4 && simulate(hmA, s).ok;
+  });
+  ck('path editing: adjacency, obstacles, wait counter, undo, goal stop', () => {
+    const l = makeLevel(4, [6], 4, 7, []);
+    let p = [4];
+    if (addStep(l, p, 6) !== null) return false;
+    p = addStep(l, p, 5);
+    if (addStep(l, p, 6) !== null) return false;
+    p = addStep(l, p, 5); p = addStep(l, p, 5);
+    const runs = waitRuns(p);
+    if (runs.length !== 2 || runs[1].to - runs[1].from !== 2) return false;
+    p = undoStep(p);
+    if (p.length !== 3 || p[2] !== 5) return false;
+    p = addStep(l, p, 1); p = addStep(l, p, 2); p = addStep(l, p, 3); p = addStep(l, p, 7);
+    return p[p.length - 1] === 7 && addStep(l, p, 7) === null && undoStep([4]).length === 1 && starsFor(9, 9) === 3 && starsFor(11, 9) === 2 && starsFor(12, 9) === 1;
+  });
+
+  // settings
+  ck('settings sanitised / kept when valid', () => {
+    const a = sanitizeSettings({ level: 0, guards: 'tons', grid: 12, speed: 'warp', tracks: 'no' });
+    const b = sanitizeSettings({ level: 20, guards: 'max', grid: 7, speed: 'turbo', tracks: false });
+    const c = sanitizeSettings(null), d = sanitizeSettings({ guards: 'constructor', level: 21 });
+    return a.level === 1 && a.guards === 'normal' && a.grid === 'auto' && a.speed === 'normal' && a.tracks === true &&
+      b.level === 20 && b.guards === 'max' && b.grid === '7' && b.speed === 'turbo' && b.tracks === false &&
+      c.level === 1 && d.guards === 'normal' && d.level === 1;
+  });
+  ck('grid-size and guard knobs take effect', () => {
+    const g = k => genLevel(9, 555, settingsOverride(sanitizeSettings(k)));
+    const g6 = g({ grid: '6' }), g8 = g({ grid: '8' }), auto = g({});
+    const few = g({ guards: 'fewer' }), more = g({ guards: 'more', grid: '8' });
+    return g6.W === 6 && g8.W === 8 && auto.W === levelParams(9).W &&
+      few.guards.length === levelParams(9).G - 1 && more.guards.length === levelParams(9).G + 1 &&
+      [g6, g8, few, more].every(l => simulate(l, l.solution).ok && l.min > l.plain);
+  });
+
+  // layout
+  ck('wide/compact sizing fits 360x640, 390x844, 640x360, 740x360, 844x390, 768x1024, 1024x768, 1440x900', () => {
+    const fits = (W, H) => {
+      const vw = W - 16, vh = H - 16, c = isCompact(W, H), w = isWide(W, H), s = computeSide(vw, vh, RESERVED, c, w);
+      if (c) return s <= vh && s + 284 <= vw && s >= 200;
+      return s <= vw - (w ? 248 : 0) && s + RESERVED <= vh && s >= 200;
+    };
+    return [[360, 640], [390, 844], [640, 360], [740, 360], [844, 390], [768, 1024], [1024, 768], [1440, 900]].every(([a, b]) => fits(a, b)) &&
+      !isWide(360, 640) && isCompact(640, 360) && isWide(1440, 900) && computeSide(1424, 884, RESERVED, false, true) === 480;
+  });
+
+  // UI: slider jump, best/level persistence (self-test keys only)
+  const canStore = storageWorks();
+  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(LEVEL_KEY); } catch (e) {}
+  best = 0; savedLv = 1; score = 0;
+  newGame();
+  ck('level slider regenerates a level of that difficulty and updates the HUD', () => {
+    const sig0 = lastSig;
+    lvlIn.value = '13'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    return lvNum === 13 && L.level === 13 && settings.level === 13 && lvlEl.textContent === 'Lv 13' && $('targetInfo').textContent === 'Target ' + L.min &&
+      L.W === levelParams(13).W && L.guards.length >= 1 && L.min > L.plain && lastSig !== sig0 && phase === 'plan';
+  });
+  ck('best and highest level saved immediately on level clear', () => {
+    path = L.solution.slice();
+    winLevel();
+    return score === BASE * 3 * 13 && ovBtn.textContent === 'Next: Level 14' && (!canStore || (readBest() === score && readLevel() === 14));
+  });
+  ck('best never lowered by Retry / New Game; Next level is a new park', () => {
+    const b = score, sig = lastSig;
+    ovPrimary();                          // Next level
+    const nextOk = lvNum === 14 && lastSig !== sig;
+    doClear();
+    settings.level = 1; newGame();
+    commitAll();
+    return nextOk && score === 0 && best === b && $('best').textContent === String(b) && savedLv >= 14 && (!canStore || (readBest() === b && readLevel() === 14));
+  });
+  ck('hide-tracks toggle removes the dotted tracks', () => {
+    const before = layerEl.querySelectorAll('polyline[stroke-dasharray], polygon').length;
+    tracksIn.checked = false; tracksIn.dispatchEvent(new Event('change'));
+    const after = layerEl.querySelectorAll('polyline[stroke-dasharray], polygon').length;
+    tracksIn.checked = true; tracksIn.dispatchEvent(new Event('change'));
+    return before > 0 && after === 0;
+  });
+  ck('settings are not persisted in test mode', () => load(SETTINGS_KEY, null) === null);
+  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(LEVEL_KEY); } catch (e) {}
+  stopSim();
+  settings = sanitizeSettings({}); best = 0; savedLv = 1; score = 0;
+  renderPanel(); renderBoard(); showStart();
+  ck('no audio started; no pending timers; test keys removed', () => actx === null && simTimer === null && load(BEST_KEY, null) === null);
+
+  const pass = res.filter(r => r.startsWith('ok')).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${res.length}\n` + res.join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+best = readBest();
+savedLv = readLevel();
+updateMute();
+renderPanel();
+$('storeWarn').classList.toggle('show', !storageWorks());
+layout();
+L = genLevel(settings.level, randomSeed(), settingsOverride(settings));
+lastSig = levelSig(L);
+path = [L.start];
+buildMovers(); renderBoard(); showTime(0, true);
+showStart();
+if (new URLSearchParams(location.search).has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>

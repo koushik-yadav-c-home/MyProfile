@@ -1,603 +1,289 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta
-      name="description"
-      content="This page is a work in progress. Something special is on the way."
-    />
-    <meta name="theme-color" content="#11131b" />
-    <title>Koushik Yadav C</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        font-family:
-          "Avenir Next", Avenir, "Segoe UI", sans-serif;
-        font-synthesis: none;
-        text-rendering: optimizeLegibility;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-        --ink: #f5f2ee;
-        --muted: #aaa9b4;
-        --coral: #ff9a83;
-        --lavender: #b7a5ff;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      html {
-        min-width: 320px;
-        scroll-behavior: smooth;
-      }
-
-      body {
-        min-height: 100vh;
-        margin: 0;
-        overflow-x: hidden;
-        background:
-          radial-gradient(ellipse at 75% 42%, #27243b 0, transparent 38%),
-          radial-gradient(ellipse at 5% 90%, #302225 0, transparent 35%),
-          #11131b;
-        color: var(--ink);
-      }
-
-      body::before {
-        position: fixed;
-        z-index: -1;
-        inset: 0;
-        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.18' filter='url(%23n)'/%3E%3C/svg%3E");
-        content: "";
-        opacity: 0.13;
-        pointer-events: none;
-      }
-
-      a {
-        color: inherit;
-        text-decoration: none;
-      }
-
-      .page-shell {
-        width: min(1200px, calc(100% - 64px));
-        margin: 0 auto;
-      }
-
-      .topbar {
-        display: flex;
-        min-height: 98px;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      .wordmark {
-        display: inline-flex;
-        align-items: center;
-        gap: 11px;
-        font-size: 0.88rem;
-        font-weight: 650;
-        letter-spacing: 0.02em;
-      }
-
-      .wordmark-mark {
-        display: grid;
-        width: 34px;
-        height: 34px;
-        place-items: center;
-        border: 1px solid rgb(255 255 255 / 16%);
-        border-radius: 12px;
-        background: linear-gradient(145deg, #ffae91, #d889a8 52%, #8a82d6);
-        color: #201721;
-        font-size: 1rem;
-        box-shadow: 0 5px 24px rgb(224 144 168 / 22%);
-      }
-
-      .top-link {
-        display: inline-flex;
-        min-height: 42px;
-        align-items: center;
-        gap: 9px;
-        padding: 0 15px;
-        border: 1px solid rgb(255 255 255 / 13%);
-        border-radius: 999px;
-        color: #e4e0e6;
-        font-size: 0.8rem;
-        transition:
-          background 180ms ease,
-          border-color 180ms ease;
-      }
-
-      .top-link:hover {
-        border-color: rgb(255 255 255 / 30%);
-        background: rgb(255 255 255 / 6%);
-      }
-
-      .top-link svg {
-        width: 14px;
-        height: 14px;
-      }
-
-      main {
-        display: grid;
-        min-height: calc(100svh - 98px);
-        grid-template-columns: 0.92fr 1.08fr;
-        align-items: center;
-        gap: 2rem;
-        padding: 30px 0 92px;
-      }
-
-      .intro {
-        position: relative;
-        z-index: 1;
-        padding: 0 0 28px;
-      }
-
-      .eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        margin: 0 0 26px;
-        color: #d3cbd2;
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
-      }
-
-      .eyebrow::before {
-        width: 25px;
-        height: 1px;
-        background: var(--coral);
-        content: "";
-      }
-
-      h1 {
-        max-width: 620px;
-        margin: 0;
-        font-size: clamp(3.4rem, 7.3vw, 6.7rem);
-        font-weight: 550;
-        letter-spacing: -0.075em;
-        line-height: 0.98;
-      }
-
-      h1 span {
-        display: block;
-        background: linear-gradient(100deg, #ffb59b 4%, #e8a4c2 48%, #b4a7ff 96%);
-        background-clip: text;
-        -webkit-text-fill-color: transparent;
-      }
-
-      .description {
-        max-width: 420px;
-        margin: 27px 0 0;
-        color: var(--muted);
-        font-size: 1rem;
-        line-height: 1.8;
-      }
-
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 13px;
-        margin-top: 35px;
-      }
-
-      .button {
-        display: inline-flex;
-        min-height: 51px;
-        align-items: center;
-        justify-content: center;
-        gap: 11px;
-        padding: 0 20px;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        font-size: 0.84rem;
-        font-weight: 650;
-        transition:
-          transform 180ms ease,
-          box-shadow 180ms ease,
-          background 180ms ease;
-      }
-
-      .button:hover {
-        transform: translateY(-2px);
-      }
-
-      .button-primary {
-        background: linear-gradient(105deg, #ffb294, #e99db7 55%, #c1a8f4);
-        color: #211a24;
-        box-shadow: 0 8px 26px rgb(232 157 183 / 20%);
-      }
-
-      .button-primary:hover {
-        box-shadow: 0 12px 32px rgb(232 157 183 / 33%);
-      }
-
-      .button svg {
-        width: 16px;
-        height: 16px;
-        transition: transform 180ms ease;
-      }
-
-      .button-primary:hover svg {
-        transform: translateX(3px);
-      }
-
-      .artwork {
-        position: relative;
-        width: 100%;
-        max-width: 630px;
-        justify-self: end;
-        isolation: isolate;
-      }
-
-      .artwork::before {
-        position: absolute;
-        z-index: -1;
-        inset: 17% 8% 12%;
-        border-radius: 50%;
-        background: #d18ba8;
-        content: "";
-        filter: blur(85px);
-        opacity: 0.19;
-      }
-
-      .artwork svg {
-        display: block;
-        width: 100%;
-        overflow: visible;
-      }
-
-      .orbit {
-        transform-origin: 50% 50%;
-        animation: orbit 32s linear infinite;
-      }
-
-      .float {
-        animation: float 6s ease-in-out infinite;
-      }
-
-      .float-delayed {
-        animation: float 7s ease-in-out 1s infinite;
-      }
-
-      .bottom-note {
-        position: fixed;
-        right: max(32px, calc((100vw - 1200px) / 2));
-        bottom: 25px;
-        left: max(32px, calc((100vw - 1200px) / 2));
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        color: #85838f;
-        font-size: 0.7rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-
-      .note-indicator {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .note-indicator::before {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: #a7d6b3;
-        box-shadow: 0 0 12px rgb(167 214 179 / 65%);
-        content: "";
-      }
-
-      @keyframes float {
-        0%,
-        100% {
-          transform: translateY(0);
-        }
-        50% {
-          transform: translateY(-10px);
-        }
-      }
-
-      @keyframes orbit {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-
-      @media (min-width: 1500px) {
-        main {
-          min-height: calc(100svh - 110px);
-        }
-      }
-
-      @media (max-width: 800px) {
-        .page-shell {
-          width: min(100% - 44px, 620px);
-        }
-
-        .topbar {
-          min-height: 78px;
-        }
-
-        main {
-          min-height: auto;
-          grid-template-columns: 1fr;
-          gap: 0;
-          padding: 58px 0 95px;
-        }
-
-        .intro {
-          padding-bottom: 0;
-        }
-
-        .eyebrow {
-          margin-bottom: 20px;
-        }
-
-        h1 {
-          max-width: 570px;
-          font-size: clamp(3.5rem, 11vw, 5.7rem);
-        }
-
-        .description {
-          margin-top: 20px;
-        }
-
-        .actions {
-          margin-top: 27px;
-        }
-
-        .artwork {
-          width: min(100%, 520px);
-          margin: -4px auto 0;
-          justify-self: center;
-        }
-
-        .bottom-note {
-          position: absolute;
-          right: 22px;
-          bottom: 18px;
-          left: 22px;
-        }
-      }
-
-      @media (max-width: 420px) {
-        .page-shell {
-          width: calc(100% - 36px);
-        }
-
-        .top-link {
-          min-height: 39px;
-          padding: 0 12px;
-        }
-
-        main {
-          padding-top: 43px;
-        }
-
-        .description {
-          max-width: 340px;
-          font-size: 0.93rem;
-        }
-
-        .actions {
-          gap: 4px;
-        }
-
-        .button {
-          min-height: 47px;
-          padding: 0 15px;
-        }
-
-        .bottom-note {
-          font-size: 0.61rem;
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        *,
-        *::before,
-        *::after {
-          scroll-behavior: auto !important;
-          animation-duration: 0.01ms !important;
-          animation-iteration-count: 1 !important;
-          transition-duration: 0.01ms !important;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <div class="page-shell">
-      <header class="topbar">
-        <a class="wordmark" href="#" aria-label="Home">
-          <span class="wordmark-mark" aria-hidden="true">✳</span>
-          <span>Hi I am Koushik, Welcome to my Portfolio</span>
-        </a>
-        <a class="top-link" href="#the-view">
-          Explore
-          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M3.3 12.7 12.5 3.5M4 3.5h8.5V12"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </a>
-      </header>
-
-      <main>
-        <section class="intro" aria-labelledby="welcome-title">
-          <p class="eyebrow">A little work in progress</p>
-          <h1 id="welcome-title">
-            Something
-            <span>special is on the way.</span>
-          </h1>
-          <p class="description">
-            This page is still taking shape. I’m putting the finishing touches
-            on something special, so check back soon to see what’s on the way.
-          </p>
-          <div class="actions">
-            <a class="button button-primary" href="#the-view">
-              Take a look around
-              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M3 8h10m-4-4 4 4-4 4"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </a>
-          </div>
-        </section>
-
-        <div class="artwork" id="the-view">
-          <svg
-            viewBox="0 0 620 560"
-            role="img"
-            aria-labelledby="art-title art-description"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <title id="art-title">A little world of possibility</title>
-            <desc id="art-description">
-              A glowing peach sun rises over dreamy purple hills, surrounded by
-              stars and a sweeping orbit.
-            </desc>
-            <defs>
-              <linearGradient id="sky" x1="120" y1="66" x2="482" y2="481">
-                <stop stop-color="#f8ae99" stop-opacity=".2" />
-                <stop offset=".52" stop-color="#a78be2" stop-opacity=".12" />
-                <stop offset="1" stop-color="#6f86c8" stop-opacity=".07" />
-              </linearGradient>
-              <linearGradient id="sun" x1="218" y1="136" x2="386" y2="330">
-                <stop stop-color="#ffe2b7" />
-                <stop offset=".5" stop-color="#ffad9a" />
-                <stop offset="1" stop-color="#e881a7" />
-              </linearGradient>
-              <linearGradient id="hill-back" x1="100" y1="322" x2="482" y2="489">
-                <stop stop-color="#a48cc9" />
-                <stop offset="1" stop-color="#6d70a5" />
-              </linearGradient>
-              <linearGradient id="hill-front" x1="164" y1="377" x2="442" y2="513">
-                <stop stop-color="#464564" />
-                <stop offset="1" stop-color="#25283f" />
-              </linearGradient>
-              <radialGradient id="sun-glow">
-                <stop stop-color="#ffb799" stop-opacity=".34" />
-                <stop offset="1" stop-color="#ffb799" stop-opacity="0" />
-              </radialGradient>
-              <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
-                <feGaussianBlur stdDeviation="24" />
-              </filter>
-            </defs>
-
-            <circle cx="310" cy="275" r="217" fill="url(#sky)" />
-            <circle cx="310" cy="276" r="161" fill="url(#sun-glow)" filter="url(#blur)" />
-
-            <g fill="#f3e7df">
-              <circle cx="148" cy="166" r="2" opacity=".8" />
-              <circle cx="462" cy="171" r="2.5" opacity=".8" />
-              <circle cx="415" cy="114" r="1.8" opacity=".65" />
-              <circle cx="216" cy="105" r="1.7" opacity=".7" />
-              <circle cx="505" cy="270" r="1.8" opacity=".72" />
-              <circle cx="114" cy="293" r="1.5" opacity=".62" />
-              <circle cx="452" cy="349" r="1.8" opacity=".7" />
-              <circle cx="174" cy="357" r="1.4" opacity=".6" />
-            </g>
-            <g fill="none" stroke="#f3e7df" stroke-linecap="round" opacity=".68">
-              <path d="M486 209v9m-4.5-4.5h9" />
-              <path d="M159 238v7m-3.5-3.5h7" />
-              <path d="M398 88v7m-3.5-3.5h7" />
-            </g>
-
-            <g class="orbit" fill="none" stroke="#e9c4ca" stroke-opacity=".35">
-              <ellipse cx="310" cy="275" rx="226" ry="104" transform="rotate(-27 310 275)" />
-            </g>
-            <g class="float">
-              <circle cx="494" cy="169" r="8" fill="#bba7f0" />
-              <circle cx="491" cy="166" r="2.5" fill="#f1e7ff" opacity=".8" />
-            </g>
-            <g class="float-delayed">
-              <circle cx="139" cy="355" r="5" fill="#f5b5a2" />
-            </g>
-
-            <circle cx="310" cy="244" r="105" fill="url(#sun)" />
-            <path
-              d="M206 263c29-7 58-10 87-10 42 0 81 5 119 14"
-              fill="none"
-              stroke="#fff0d9"
-              stroke-opacity=".28"
-              stroke-width="2"
-            />
-            <path
-              d="M224 284c29-5 58-7 87-7 35 0 67 3 98 9"
-              fill="none"
-              stroke="#fff0d9"
-              stroke-opacity=".18"
-              stroke-width="1.5"
-            />
-
-            <path
-              d="M81 376c47-3 72-37 116-38 58-2 68 51 129 51 51 0 77-41 119-40 38 1 60 26 94 32v91H81v-96Z"
-              fill="url(#hill-back)"
-            />
-            <path
-              d="M110 421c53-40 91-50 134-38 50 14 67 47 127 42 52-5 83-45 133-40 27 3 48 16 68 29v70H110v-63Z"
-              fill="url(#hill-front)"
-            />
-            <path
-              d="M110 421c53-40 91-50 134-38 50 14 67 47 127 42 52-5 83-45 133-40"
-              fill="none"
-              stroke="#c6a9dc"
-              stroke-opacity=".33"
-              stroke-width="1.5"
-            />
-            <path
-              d="M194 467c56-30 98-30 145-18 25 6 54 7 82-2"
-              fill="none"
-              stroke="#9e9abf"
-              stroke-opacity=".32"
-              stroke-width="1.5"
-              stroke-linecap="round"
-            />
-
-            <g class="float-delayed">
-              <path
-                d="M401 354c0-20 16-36 36-36s36 16 36 36v10h-72v-10Z"
-                fill="#d8c8ed"
-                fill-opacity=".92"
-              />
-              <path
-                d="M414 363v-9a23 23 0 0 1 46 0v9"
-                fill="none"
-                stroke="#f4e9f8"
-                stroke-opacity=".62"
-                stroke-width="2"
-              />
-              <path
-                d="M426 364v-10a11 11 0 0 1 22 0v10"
-                fill="none"
-                stroke="#f4e9f8"
-                stroke-opacity=".46"
-                stroke-width="2"
-              />
-              <circle cx="437" cy="360" r="4" fill="#ffb59d" />
-            </g>
-          </svg>
-        </div>
-      </main>
-
-      <footer class="bottom-note" aria-label="Page notes">
-        <span>Work in progress</span>
-        <span class="note-indicator">Something special is on the way</span>
-      </footer>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<meta name="description" content="Short, original brain-training games for speed, memory, attention, flexibility and problem solving.">
+<title>Brain Games</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  min-height: 100vh; min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  -webkit-tap-highlight-color: transparent;
+}
+.wrap { width: min(100%, 1120px); margin: 0 auto; }
+</style>
+<link rel="stylesheet" href="theme.css">
+<style>
+/* ─── HERO ─── */
+.hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  margin: 6px 0 18px; padding: clamp(22px, 5vw, 44px) clamp(18px, 4vw, 40px);
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.10), rgba(232, 121, 249, 0.10) 50%, rgba(251, 191, 36, 0.08));
+  box-shadow: 0 0 0 1px var(--line), 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+.hero::before {          /* drifting neon grid */
+  content: ''; position: absolute; inset: -40px; z-index: -1;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.10) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 121, 249, 0.10) 1px, transparent 1px);
+  background-size: 40px 40px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%);
+          mask-image: linear-gradient(180deg, #000, transparent 85%);
+  animation: drift 18s linear infinite;
+}
+.hero::after {           /* glow orbs */
+  content: ''; position: absolute; z-index: -1; width: 340px; height: 340px; right: -80px; top: -120px;
+  background: radial-gradient(circle, rgba(232, 121, 249, 0.35), transparent 65%);
+  filter: blur(10px); animation: float 9s ease-in-out infinite alternate;
+}
+@keyframes drift { to { transform: translate(40px, 40px); } }
+@keyframes float { to { transform: translate(-60px, 50px) scale(1.15); } }
+.kicker {
+  display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase;
+  color: var(--c-speed); padding: 5px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
+  background: rgba(34, 211, 238, 0.08); margin-bottom: 12px;
+}
+h1 {
+  font-size: clamp(38px, min(10vw, 12vh), 84px); font-weight: 900; line-height: 0.95; letter-spacing: -1px;
+  background: linear-gradient(95deg, var(--c-speed) 0%, var(--c-memory) 50%, var(--c-flexibility) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 22px rgba(232, 121, 249, 0.35));
+}
+.tag { font-size: clamp(14px, 2.4vw, 18px); color: var(--muted); margin-top: 12px; max-width: 560px; line-height: 1.45; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.hero .btn { min-height: 48px; padding: 0 22px; font-size: 16px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+
+/* ─── STATS ─── */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+.stat { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; box-shadow: 0 0 0 1px var(--line); min-width: 0; }
+.stat .k { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.stat .v { font-size: clamp(18px, 4vw, 26px); font-weight: 900; margin-top: 2px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat:nth-child(1) .v { color: var(--c-speed); }
+.stat:nth-child(2) .v { color: var(--c-memory); }
+.stat:nth-child(3) .v { color: var(--c-flexibility); }
+
+/* ─── FILTERS ─── */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.filters .f {
+  min-height: 44px; padding: 0 16px; border: none; border-radius: 999px;
+  background: var(--surface); color: var(--muted);
+  font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; touch-action: manipulation;
+  box-shadow: inset 0 0 0 1px var(--line); transition: color .15s, box-shadow .15s, background .15s;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.filters .f .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.filters .f.on { color: var(--accent); background: rgba(var(--accent-rgb), 0.14); box-shadow: inset 0 0 0 1px var(--accent), 0 0 16px rgba(var(--accent-rgb), 0.3); }
+.filters .f[data-cat="all"] { --accent: #e8ecff; --accent-rgb: 232, 236, 255; }
+@media (hover: hover) { .filters .f:hover { color: var(--text); } }
+@media (max-width: 560px) {
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 18px; padding: 2px 16px; }
+  .filters::-webkit-scrollbar { display: none; }
+  .filters .f { flex: none; }
+  .stats { gap: 8px; }
+  .stat { padding: 10px; }
+  .stat .k { font-size: 10px; letter-spacing: .6px; }
+}
+
+/* ─── CARDS ─── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 14px; }
+.card {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; gap: 10px; min-height: 176px; padding: 16px;
+  border-radius: 18px; text-decoration: none; color: var(--text);
+  background: linear-gradient(160deg, var(--raised), var(--surface));
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.28), 0 8px 24px rgba(0, 0, 0, 0.3);
+  touch-action: manipulation; transition: transform .15s ease, box-shadow .2s ease;
+  animation: rise .45s ease both; animation-delay: calc(var(--i, 0) * 40ms);
+}
+.card::before {          /* accent glow in the corner */
+  content: ''; position: absolute; z-index: -1; width: 180px; height: 180px; right: -60px; top: -70px;
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.28), transparent 65%);
+  transition: transform .3s ease;
+}
+.card:active { transform: scale(.97); }
+@media (hover: hover) {
+  .card:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px var(--accent), 0 0 28px rgba(var(--accent-rgb), 0.3), 0 14px 30px rgba(0, 0, 0, 0.4); }
+  .card:hover::before { transform: scale(1.4); }
+  .card:hover .play { background: var(--accent); color: var(--accent-ink); }
+}
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.top { display: flex; align-items: center; gap: 12px; }
+.icon {
+  width: 52px; height: 52px; flex: none; display: grid; place-items: center; font-size: 28px;
+  border-radius: 14px; background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45), 0 0 18px rgba(var(--accent-rgb), 0.25);
+}
+.name { font-size: 20px; font-weight: 900; line-height: 1.15; }
+.cat { display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
+.desc { font-size: 14px; line-height: 1.45; color: var(--muted); flex: 1; }
+.meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.best { font-size: 13px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.best.none { color: var(--muted); font-weight: 600; }
+.best .trophy { color: var(--gold); }
+.play {
+  font-size: 13px; font-weight: 900; padding: 6px 12px; border-radius: 999px;
+  color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.6); transition: background .15s, color .15s;
+}
+.empty { color: var(--muted); padding: 30px 0; text-align: center; }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero { padding: 14px 20px; margin-bottom: 12px; }
+  .kicker { display: none; }
+  .tag { margin-top: 6px; font-size: 14px; }
+  .hero-actions { margin-top: 10px; }
+  .hero .btn { min-height: 44px; }
+  .stats { margin-bottom: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero::before, .hero::after, .card { animation: none; }
+  .card, .card::before { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <span class="kicker">Train · Play · Repeat</span>
+    <h1>Brain Games</h1>
+    <p class="tag">Quick, original games for speed, memory, attention, flexibility and problem solving. Play with touch, mouse or keyboard.</p>
+    <div class="hero-actions">
+      <a class="btn" id="randomBtn" href="same-again.html">🎲 Play a random game</a>
     </div>
-  </body>
+  </header>
+
+  <section class="stats" aria-label="Your progress">
+    <div class="stat"><div class="k">Games tried</div><div class="v" id="statTried">0</div></div>
+    <div class="stat"><div class="k">Best points</div><div class="v" id="statPoints">0</div></div>
+    <div class="stat"><div class="k">Top game</div><div class="v" id="statTop">—</div></div>
+  </section>
+
+  <div class="filters" id="filters" role="toolbar" aria-label="Filter by skill"></div>
+  <main class="grid" id="grid"></main>
+</div>
+
+<script>
+// ─── CATALOGUE (file names are relative and lowercase, so links work on GitHub Pages) ───
+const CATS = { 'Speed': 'speed', 'Memory': 'memory', 'Attention': 'attention', 'Flexibility': 'flexibility', 'Problem Solving': 'logic' };
+const GAMES = [
+  { slug: 'same-again',     file: 'same-again.html',     name: 'Same Again',     icon: '🔁', cat: 'Speed',
+    desc: 'Does this card match the one before? Two modes: shape only, or shape and colour.' },
+  { slug: 'glimpse-grid',   file: 'glimpse-grid.html',   name: 'Glimpse Grid',   icon: '🟪', cat: 'Memory',
+    desc: 'A pattern flashes on the grid. Tap every tile you remember as the grid grows.' },
+  { slug: 'mirror-recall',  file: 'mirror-recall.html',  name: 'Mirror Recall',  icon: '🔦', cat: 'Memory',
+    desc: 'Memorise the mirrors, then predict where the beam leaves the grid.' },
+  { slug: 'center-focus',   file: 'center-focus.html',   name: 'Center Focus',   icon: '🎯', cat: 'Attention',
+    desc: 'Answer with the direction of the middle dart and ignore the ones around it.' },
+  { slug: 'sort-junction',  file: 'sort-junction.html',  name: 'Sort Junction',  icon: '📦', cat: 'Attention',
+    desc: 'Flip the junctions so every parcel lands in the bin of its colour.' },
+  { slug: 'switch-up',      file: 'switch-up.html',      name: 'Switch Up',      icon: '🔀', cat: 'Flexibility',
+    desc: 'Where the card appears decides the question: even number or vowel?' },
+  { slug: 'ink-clash',      file: 'ink-clash.html',      name: 'Ink Clash',      icon: '🎨', cat: 'Flexibility',
+    desc: 'Answer with the ink colour or the word itself, depending on the cue.' },
+  { slug: 'drift-or-point', file: 'drift-or-point.html', name: 'Drift or Point', icon: '🧭', cat: 'Flexibility',
+    desc: 'The colour tells you the rule: the way the arrows point, or the way they drift.' },
+  { slug: 'quality-gate',   file: 'quality-gate.html',   name: 'Quality Gate',   icon: '🏭', cat: 'Flexibility',
+    desc: 'Reject only the items that break the current spec and let good ones pass.' },
+  { slug: 'drop-route',     file: 'drop-route.html',     name: 'Drop Route',     icon: '🚚', cat: 'Problem Solving',
+    desc: 'Plan the van route to deliver every parcel before the fuel runs out.' },
+  { slug: 'patrol-path',    file: 'patrol-path.html',    name: 'Patrol Path',    icon: '🛸', cat: 'Problem Solving',
+    desc: 'Plot a path and time it to slip past the patrolling guard bots.' },
+  { slug: '2048',           file: 'game2048.html',       name: '2048',           icon: '🔢', cat: 'Problem Solving',
+    desc: 'Slide and merge tiles to reach 2048.', bestKey: 'best2048' },
+];
+
+// ─── BEST SCORES (localStorage may be blocked; never throw) ───
+function readBest(g) {
+  try {
+    if (g.bestKey) return parseInt(localStorage.getItem(g.bestKey) || '0', 10) || 0;
+    let best = 0;
+    const prefix = 'brain.' + g.slug + '.';
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix) && k.endsWith('.best')) best = Math.max(best, parseInt(localStorage.getItem(k) || '0', 10) || 0);
+    }
+    return best;
+  } catch (e) { return 0; }
+}
+
+// ─── RENDER ───
+const $ = id => document.getElementById(id);
+const gridEl = $('grid'), filtersEl = $('filters');
+let active = 'All';
+
+function renderStats(bests) {
+  const played = GAMES.filter((g, i) => bests[i] > 0);
+  $('statTried').textContent = `${played.length}/${GAMES.length}`;
+  $('statPoints').textContent = bests.reduce((a, b) => a + b, 0).toLocaleString();
+  let top = -1;
+  bests.forEach((b, i) => { if (b > 0 && (top < 0 || b > bests[top])) top = i; });
+  $('statTop').textContent = top >= 0 ? GAMES[top].name : '—';
+}
+
+function render() {
+  const bests = GAMES.map(readBest);
+  renderStats(bests);
+  gridEl.innerHTML = '';
+  let n = 0;
+  GAMES.forEach((g, gi) => {
+    if (active !== 'All' && g.cat !== active) return;
+    const a = document.createElement('a');
+    a.className = 'card';
+    a.href = g.file;
+    a.dataset.cat = CATS[g.cat];
+    a.style.setProperty('--i', n++);
+    const best = bests[gi];
+    a.innerHTML = `
+      <div class="top"><div class="icon" aria-hidden="true"></div><div><div class="name"></div><span class="cat"></span></div></div>
+      <p class="desc"></p>
+      <div class="meta"><div class="best${best ? '' : ' none'}"></div><span class="play" aria-hidden="true">Play ▶</span></div>`;
+    a.querySelector('.icon').textContent = g.icon;
+    a.querySelector('.name').textContent = g.name;
+    a.querySelector('.cat').textContent = g.cat;
+    a.querySelector('.desc').textContent = g.desc;
+    const bestEl = a.querySelector('.best');
+    if (best) bestEl.innerHTML = `<span class="trophy">🏆</span> ${best.toLocaleString()}`;
+    else bestEl.textContent = 'Not played yet';
+    gridEl.appendChild(a);
+  });
+  if (!n) gridEl.innerHTML = '<p class="empty">No games in this category yet.</p>';
+}
+
+function renderFilters() {
+  const cats = ['All', ...new Set(GAMES.map(g => g.cat))];
+  filtersEl.innerHTML = '';
+  cats.forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'f' + (c === active ? ' on' : '');
+    b.dataset.cat = c === 'All' ? 'all' : CATS[c];
+    b.innerHTML = '<span class="dot" aria-hidden="true"></span>';
+    b.appendChild(document.createTextNode(c));
+    b.setAttribute('aria-pressed', c === active);
+    b.addEventListener('click', () => { active = c; renderFilters(); render(); });
+    filtersEl.appendChild(b);
+  });
+}
+
+// "Play a random game": the href is a real link (works without JS); JS picks a random one
+const randomBtn = $('randomBtn');
+function pickRandom() { randomBtn.href = GAMES[Math.floor(Math.random() * GAMES.length)].file; }
+randomBtn.addEventListener('pointerdown', pickRandom);
+randomBtn.addEventListener('keydown', e => { if (e.key === 'Enter') pickRandom(); });
+
+// Refresh best scores when returning from a game (bfcache / tab switch)
+window.addEventListener('pageshow', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+renderFilters();
+render();
+pickRandom();
+</script>
+</body>
 </html>

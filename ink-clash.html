@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Ink Clash</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 420px, calc(100vh - 310px)); --w: min(92vw, 420px); --anim: 120ms; }
+@supports (height: 100dvh) { :root { --side: min(92vw, 420px, calc(100dvh - 310px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--w);
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+
+.scores { display: flex; gap: 8px; }
+
+.score-box {
+  padding: 4px 12px;
+  text-align: center;
+  min-width: 62px;
+}
+
+.score-box .label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle {
+  width: var(--w);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 8px 16px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* ─── HUD: level + timer + multiplier ─── */
+.hud { width: var(--w); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.timer { flex: 1; height: 10px; border-radius: 5px; overflow: hidden; }
+.timer > div { height: 100%; transform-origin: left center; will-change: transform; }
+.chip {
+  font-size: 14px; padding: 2px 10px; min-width: 44px; text-align: center; transition: background 0.15s, color 0.15s;
+}
+.chip.hot { background: var(--accent, #fbbf24); color: var(--accent-ink, #061018); text-shadow: none;
+  box-shadow: 0 0 0 1px var(--accent, #fbbf24), 0 0 14px rgba(var(--accent-rgb, 251, 191, 36), 0.6); }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+/* ─── BOARD ─── */
+.board {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  padding: 8px;
+  touch-action: none;
+  transition: box-shadow 0.12s;
+  --wf: 56px;
+  --cuef: 20px;
+}
+.board.ok  { box-shadow: 0 0 0 3px var(--good, #34d399), 0 0 30px rgba(var(--good-rgb, 52, 211, 153), 0.55); }
+.board.bad { box-shadow: 0 0 0 3px var(--bad, #f87171), 0 0 30px rgba(var(--bad-rgb, 248, 113, 113), 0.55); }
+
+.stage {
+  position: absolute; inset: 8px; border-radius: 10px; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb, 251, 191, 36), 0.06), transparent 65%), rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%;
+}
+/* cue pills are deliberately neutral (no ink hue): solid = INK, dashed outline = WORD */
+.cue {
+  font-size: var(--cuef); font-weight: 800; letter-spacing: 3px; border-radius: 999px;
+  padding: 0.25em 0.9em; transition: transform 0.12s; white-space: nowrap;
+}
+.cue.c-ink { background: var(--text, #e8ecff); color: #0b0f1e; border: 3px solid var(--text, #e8ecff); box-shadow: 0 0 16px rgba(232, 236, 255, 0.35); }
+.cue.c-word { background: rgba(255, 255, 255, 0.04); color: var(--text, #e8ecff); border: 3px dashed var(--text, #e8ecff); }
+.cue.flip { transform: scale(1.15); }
+.cue.hidden { visibility: hidden; }
+
+.wordcard {
+  background: #070a16; border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 22px rgba(0, 0, 0, 0.5), inset 0 0 30px rgba(0, 0, 0, 0.5);
+  width: 84%; height: 46%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: transform var(--anim) ease-out, opacity var(--anim), background-color 0.1s; will-change: transform;
+}
+.wordcard.enter { transform: scale(0.85); opacity: 0; }
+.word { font-size: var(--wf); font-weight: 900; letter-spacing: 2px; line-height: 1; text-shadow: 0 0 14px currentColor; }
+.dword { font-size: calc(var(--wf) * 0.4); font-weight: 800; letter-spacing: 2px; line-height: 1; margin-top: 0.35em; opacity: 0.9; }
+.hint { font-size: calc(var(--wf) * 0.32); line-height: 1; margin-top: 0.25em; }
+
+.mark {
+  position: absolute; right: 14px; top: 8px; font-size: clamp(26px, 9vw, 40px); font-weight: 800; z-index: 5;
+  opacity: 0; transition: opacity 0.1s; pointer-events: none;
+}
+.mark.show { opacity: 1; }
+.mark.ok  { color: var(--good, #34d399); text-shadow: 0 0 14px rgba(var(--good-rgb, 52, 211, 153), 0.8); }
+.mark.bad { color: var(--bad, #f87171); text-shadow: 0 0 14px rgba(var(--bad-rgb, 248, 113, 113), 0.8); }
+
+/* ─── OVERLAY ─── */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  z-index: 100;
+  overflow: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay .text { font-size: clamp(20px, 6vw, 32px); font-weight: 800; margin-bottom: 6px; }
+.overlay .count { font-size: clamp(48px, 16vw, 84px); font-weight: 800; }
+.overlay .how { font-size: clamp(11px, 3.3vw, 13px); line-height: 1.45; margin-bottom: 8px; color: var(--muted, #9aa3c7); }
+.overlay .stats { display: grid; grid-template-columns: auto auto; gap: 1px 16px; font-size: clamp(12px, 3.5vw, 15px); margin-bottom: 8px; text-align: left; color: var(--muted, #9aa3c7); }
+.overlay .stats b { color: var(--text, #e8ecff); text-align: right; }
+
+/* ─── ANSWER BUTTONS & FOOTER ─── */
+.answers { width: var(--w); display: flex; gap: 5px; margin-top: 10px; }
+/* answer buttons stay dark so the six ink swatches read clearly */
+.answers .btn {
+  flex: 1 1 0; min-width: 0; min-height: 58px; padding: 4px 1px; font-size: clamp(10px, 2.9vw, 14px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: var(--raised, #1c2440); color: var(--text, #e8ecff); box-shadow: 0 0 0 1px var(--line, #2a3458);
+}
+.answers .btn:active { background: rgba(var(--accent-rgb, 251, 191, 36), 0.2); }
+.sw {
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); flex: none;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; color: #0b0f1e; line-height: 1;
+}
+.answers small { font-size: 10px; color: var(--muted, #9aa3c7); font-weight: 600; }
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; }
+.footer .btn { padding: 0 12px; font-size: 16px; }
+
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel {
+  width: 230px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button {
+  min-height: 44px; border: none;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; flex: none; }
+.panel .hint { font-size: 11px; line-height: 1.45; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300;
+  width: min(290px, 86vw);
+  border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+           calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 251, 191, 36), 0.35);
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app {
+  display: grid;
+  grid-template-columns: var(--side) minmax(200px, 250px);
+  column-gap: 14px;
+  align-items: center;
+  align-content: center;
+}
+body.compact .board { grid-column: 1; grid-row: 1 / span 6; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .answers, body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 3px 0; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+body.compact .subtitle .msg { display: none; }
+body.compact .subtitle { justify-content: flex-end; }
+body.compact .answers { display: grid; grid-template-columns: repeat(3, 1fr); }
+body.compact .answers.n4 { grid-template-columns: repeat(2, 1fr); }
+body.compact .answers .btn { min-height: 44px; flex-direction: row; gap: 4px; font-size: 11px; }
+body.compact .answers small { display: none; }
+body.compact .sw { width: 16px; height: 16px; font-size: 9px; }
+body.compact .panel { gap: 4px; }
+body.compact .panel .hint { display: none; }
+body.compact .panel .lab { margin-top: 0; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it sets the look -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="flexibility">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Ink Clash</div>
+  <div class="scores">
+    <div class="score-box">
+      <div class="label">Score</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="label">Best</div>
+      <div class="value" id="best">0</div>
+    </div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg" id="msg">Pick the INK colour or the WORD</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <div class="timer"><div id="timerFill"></div></div>
+  <div class="chip" id="mult" title="Streak multiplier">x1</div>
+</div>
+
+<div class="board" id="board">
+  <div class="stage" id="stage">
+    <div class="cue c-ink hidden" id="cue">🎨 INK</div>
+    <div class="wordcard" id="wordcard"><div class="word" id="word"></div><div class="dword" id="dword"></div><div class="hint" id="hint"></div></div>
+  </div>
+  <div class="mark" id="mark"></div>
+  <div class="overlay" id="overlay"></div>
+</div>
+
+<div class="answers" id="answers"></div>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="12" step="1" value="1" aria-label="Level">
+
+  <div class="lab"><span>Speed</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <div class="lab"><span>Round length</span></div>
+  <div class="seg" id="roundSeg">
+    <button data-round="30">30s</button>
+    <button data-round="45">45s</button>
+    <button data-round="60">60s</button>
+    <button data-round="90">90s</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="hintsIn"> ◆ Colour-blind shape symbols</label>
+
+  <p class="hint">Level sets where you start and applies from the next word. With auto level-up on, 4 correct in a row moves you up and 2 misses in a row move you down. Higher levels add colours (4 → 5 at level 4, 6 at level 8), more clashing words, more INK/WORD switches, a second distractor word from level 7 and a tinted card from level 9. Shape symbols mark each ink with a shape for colour-blind players (they make the task easier).</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'ink-clash';
+const MODE = 'standard';
+const MAX_LEVEL = 12;
+const BASE = 50;
+const RESERVED = 310;    // fallback px height of everything except the board (portrait)
+const SPEEDS = { slow: 0.75, normal: 1, fast: 1.35, turbo: 1.7 };
+const ROUNDS = [30, 45, 60, 90];
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+const BEST_KEY = (TESTING ? 'brain.__selftest.' : 'brain.') + SLUG + '.' + MODE + '.best';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+const COLORS = [
+  { name: 'RED',    hex: '#ff5c5c', dark: '#4d1820', sym: '●', key: 'r' },
+  { name: 'BLUE',   hex: '#4da3ff', dark: '#132a52', sym: '■', key: 'b' },
+  { name: 'GREEN',  hex: '#3ee07a', dark: '#103d22', sym: '▲', key: 'g' },
+  { name: 'YELLOW', hex: '#ffe14d', dark: '#423a0a', sym: '◆', key: 'y' },
+  { name: 'PURPLE', hex: '#c77dff', dark: '#36194f', sym: '★', key: 'p' },
+  { name: 'ORANGE', hex: '#ff9f1c', dark: '#4a2806', sym: '✚', key: 'o' },
+];
+const HOW = ['A colour word is drawn in an ink colour.', 'Banner <b>🎨 INK</b>: pick the ink colour. <b>🔤 WORD</b>: pick what it says.', 'Keys 1–6 or the colour initial (R B G Y P O), or tap.', '⚙ Settings: level, speed, round length, shape symbols.'];
+let phase = 'start';          // start | countdown | play | lock | paused | over
+let S = null;
+let best = 0, muted = false, paused = null, drawerOpen = false;
+let level = 1, runOK = 0, runBad = 0, peak = 1, shownColors = 4;
+let timers = [], rafId = 0, gen = 0;
+
+// ─── TIMERS (all tracked so restarts are clean) ───
+function later(fn, ms) {
+  const g = gen;
+  const id = setTimeout(() => { timers = timers.filter(x => x !== id); if (g === gen) fn(); }, ms);
+  timers.push(id);
+  return id;
+}
+function stopAll() {
+  gen++;
+  timers.forEach(clearTimeout); timers = [];
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try {
+    const k = 'brain.__probe';
+    localStorage.setItem(k, '1');
+    const ok = localStorage.getItem(k) === '1';
+    localStorage.removeItem(k);
+    return ok;
+  } catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-round never loses it
+function commitBest() {
+  if (S && S.score > best) best = S.score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    auto: s.auto !== false,
+    round: ROUNDS.includes(Number(s.round)) ? Number(s.round) : 45,
+    hints: s.hints === true,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try {
+    const raw = JSON.parse(load(SETTINGS_KEY, '{}')) || {};
+    if (raw.hints === undefined) raw.hints = load('brain.' + SLUG + '.hints', '0') === '1';   // older versions
+    return sanitizeSettings(raw);
+  } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+function ensureAudio() {
+  if (TESTING || actx) return;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.07) {
+  if (muted || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* ignore */ }
+}
+
+// ─── TRIAL LOGIC (pure) ───
+function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function pickOther(n, v, rng) { const x = Math.floor(rng() * (n - 1)); return x >= v ? x + 1 : x; }
+function pickNot(n, avoid, rng) { const pool = []; for (let i = 0; i < n; i++) if (!avoid.includes(i)) pool.push(i); return pool[Math.floor(rng() * pool.length)]; }
+// ─ level effects ─
+function colorCount(lv) { return lv >= 8 ? 6 : lv >= 4 ? 5 : 4; }
+function incongruentShare(lv) { return Math.min(0.88, 0.6 + 0.025 * (lv - 1)); }
+function switchProb(lv) { return Math.min(0.6, 0.15 + 0.04 * (lv - 1)); }
+function distractProb(lv) { return lv >= 7 ? Math.min(0.7, 0.3 + 0.1 * (lv - 7)) : 0; }   // second, smaller colour word
+function tintProb(lv) { return lv >= 9 ? Math.min(0.9, 0.5 + 0.15 * (lv - 9)) : 0; }       // card tinted in a third colour
+function warmupFor(startLv) { return startLv <= 3 ? 8 : 3; }                              // first trials are INK-only
+function deadlineFor(lv, spd = 1) { return Math.round(Math.max(800, Math.max(1100, 3300 - (lv - 1) * 200) / spd)); }
+function feedbackFor(spd = 1) { return Math.round(Math.max(110, 200 / spd)); }
+function popFor(spd = 1) { return Math.round(Math.max(70, 120 / spd)); }
+// idx = trial number in the round (0-based); prev = previous trial or null
+function nextTrial(idx, lv, prev, warm, rng) {
+  const n = colorCount(lv);
+  let cue = 'ink';
+  if (idx >= warm) {
+    const prevCue = prev ? prev.cue : 'ink';
+    cue = rng() < switchProb(lv) ? (prevCue === 'ink' ? 'word' : 'ink') : prevCue;
+  }
+  const congruent = rng() >= incongruentShare(lv);
+  let word = Math.floor(rng() * n), ink = congruent ? word : pickOther(n, word, rng);
+  if (prev && prev.word === word && prev.ink === ink) {      // never the same stimulus twice running
+    word = pickOther(n, word, rng);
+    ink = congruent ? word : pickOther(n, word, rng);
+  }
+  const distract = rng() < distractProb(lv) ? { word: pickNot(n, [word], rng), ink: pickNot(n, [ink], rng) } : null;
+  const tint = rng() < tintProb(lv) ? pickNot(n, [word, ink], rng) : null;
+  return { cue, word, ink, n, congruent, distract, tint, sw: prev ? prev.cue !== cue : false, answer: cue === 'ink' ? ink : word };
+}
+function correctAnswer(t) { return t.cue === 'ink' ? t.ink : t.word; }
+function checkAnswer(t, resp) { return correctAnswer(t) === resp; }
+function keyToColor(key, n = COLORS.length) {
+  key = String(key);
+  let i = null;
+  if (key.length === 1 && key >= '1' && key <= '9') i = +key - 1;
+  else { const j = COLORS.findIndex(c => c.key === key.toLowerCase()); if (j >= 0) i = j; }
+  return i !== null && i < n ? i : null;
+}
+function avg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; }
+function accBy(log, congruent) {
+  const t = log.filter(x => x.congruent === congruent);
+  return t.length ? Math.round(100 * t.filter(x => x.ok).length / t.length) : null;
+}
+
+// ─── SCORING & LEVELS (pure) ───
+function multFor(streak) { return Math.min(5, 1 + Math.floor(streak / 4)); }
+function scoreStep(score, streak, correct, base) {
+  if (!correct) return { score, streak: 0, gained: 0 };
+  const gained = base * multFor(streak);
+  return { score: score + gained, streak: streak + 1, gained };
+}
+// 4 correct in a row → level up; 2 misses in a row → level down (only when auto is on)
+function adapt(st, correct, auto) {
+  if (!auto) return { level: st.level, runOK: 0, runBad: 0, change: 0 };
+  if (correct) {
+    const run = st.runOK + 1;
+    if (run >= 4 && st.level < MAX_LEVEL) return { level: st.level + 1, runOK: 0, runBad: 0, change: 1 };
+    return { level: st.level, runOK: run >= 4 ? 0 : run, runBad: 0, change: 0 };
+  }
+  const bad = st.runBad + 1;
+  if (bad >= 2 && st.level > 1) return { level: st.level - 1, runOK: 0, runBad: 0, change: -1 };
+  return { level: st.level, runOK: 0, runBad: bad >= 2 ? 0 : bad, change: 0 };
+}
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact) {
+  const s = compact ? Math.min(420, vh - 28, vw - 300) : Math.min(420, vw * 0.92, vh - reserved);
+  return Math.max(100, Math.floor(s));
+}
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), overlayEl = $('overlay'), cueEl = $('cue'), cardEl = $('wordcard');
+const wordEl = $('word'), dwordEl = $('dword'), hintEl = $('hint');
+const scoreEl = $('score'), bestEl = $('best'), multEl = $('mult'), lvlEl = $('lvl'), timerEl = $('timerFill');
+const markEl = $('mark'), answersEl = $('answers');
+const muteBtn = $('muteBtn'), newGameBtn = $('newGameBtn'), gearBtn = $('gearBtn');
+const panelEl = $('panel'), panelClose = $('panelClose'), scrimEl = $('scrim');
+const lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), autoIn = $('autoIn'), hintsIn = $('hintsIn');
+const speedSeg = $('speedSeg'), roundSeg = $('roundSeg'), storeWarn = $('storeWarn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', isWide(vw, vh));
+  if (isWide(vw, vh) && drawerOpen) closeDrawer();
+  // measured fresh every time: height of everything but the board, plus body padding
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  const side = computeSide(vw, vh, reserved, compact);
+  document.documentElement.style.setProperty('--side', side + 'px');
+  // "YELLOW"/"PURPLE"/"ORANGE" are the widest words: keep them inside the card
+  boardEl.style.setProperty('--wf', Math.round(Math.max(16, Math.min((side - 16) * 0.84 / 5.4, (side - 16) * 0.46 * 0.42))) + 'px');
+  boardEl.style.setProperty('--cuef', Math.round(Math.max(12, Math.min(22, side * 0.06))) + 'px');
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function updateHUD() {
+  const sc = S ? S.score : 0;
+  scoreEl.textContent = sc;
+  bestEl.textContent = Math.max(best, sc);
+  const m = multFor(S ? S.streak : 0);
+  multEl.textContent = 'x' + m;
+  multEl.classList.toggle('hot', m > 1);
+  lvlEl.textContent = 'Lv ' + level;
+}
+function bumpChip(el, change) {
+  el.classList.remove('bump-up', 'bump-down');
+  void el.offsetWidth;                        // restart the CSS animation
+  el.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+}
+function bumpLevel(change) {
+  bumpChip(lvlEl, change);
+  if (change > 0) beep(990, 0.12, 'square', 0.04); else beep(240, 0.12, 'triangle');
+}
+function setTimer(frac) { timerEl.style.transform = 'scaleX(' + Math.max(0, Math.min(1, frac)) + ')'; }
+function applySpeed() { document.documentElement.style.setProperty('--anim', popFor(SPEEDS[settings.speed]) + 'ms'); }
+function renderAnswers(n) {
+  shownColors = n;
+  answersEl.className = 'answers n' + n;
+  answersEl.innerHTML = COLORS.slice(0, n).map((c, i) => '<button class="btn" data-r="' + i + '" aria-label="' + c.name + ' (key ' + (i + 1) + ')">' +
+    '<span class="sw" style="background:' + c.hex + '">' + (settings.hints ? c.sym : '') + '</span><span>' + c.name + '</span><small>' + (i + 1) + ' · ' + c.key.toUpperCase() + '</small></button>').join('');
+}
+function showCue(cue, flip) {
+  cueEl.className = 'cue c-' + cue;     // 'c-' prefix: .word is the stimulus class
+  cueEl.textContent = cue === 'ink' ? '🎨 INK' : '🔤 WORD';
+  if (flip) { cueEl.classList.add('flip'); later(() => cueEl.classList.remove('flip'), 140); }
+}
+function showTrial(t) {
+  if (t.n !== shownColors) renderAnswers(t.n);
+  showCue(t.cue, t.sw);
+  const c = COLORS[t.ink];
+  wordEl.textContent = COLORS[t.word].name;
+  wordEl.style.color = c.hex;
+  dwordEl.textContent = t.distract ? COLORS[t.distract.word].name : '';
+  dwordEl.style.color = t.distract ? COLORS[t.distract.ink].hex : '';
+  cardEl.style.backgroundColor = t.tint !== null ? COLORS[t.tint].dark : '';
+  hintEl.textContent = settings.hints ? c.sym : '';
+  hintEl.style.color = c.hex;
+  cardEl.setAttribute('aria-label', 'Word ' + COLORS[t.word].name + ' in ' + c.name.toLowerCase() + ' ink. Answer the ' + t.cue);
+  cardEl.classList.add('enter');
+  void cardEl.offsetWidth;          // one forced reflow so the pop-in transition runs
+  cardEl.classList.remove('enter');
+}
+function clearTrial() { wordEl.textContent = ''; dwordEl.textContent = ''; hintEl.textContent = ''; cardEl.style.backgroundColor = ''; cueEl.className = 'cue c-ink hidden'; }
+function clearFeedback() { boardEl.classList.remove('ok', 'bad'); markEl.className = 'mark'; }
+function showOverlay(html) { overlayEl.innerHTML = html; overlayEl.className = 'overlay show'; }
+function hideOverlay() { overlayEl.className = 'overlay'; }
+function startScreenHTML() {
+  return '<div class="text">Ink Clash</div><div class="how">' + HOW.join('<br>') + '</div>' +
+    '<button class="btn" data-act="start">Start · Level ' + settings.start + '</button>';
+}
+
+// ─── GAME FLOW ───
+function newRoundState() {
+  return { score: 0, streak: 0, trials: 0, correct: 0, log: [], cur: null, idx: 0, warm: warmupFor(level),
+    shownAt: 0, endAt: 0, roundMs: 45000, needAdvance: false, bestAtStart: best };
+}
+function resetGame() {
+  stopAll();
+  paused = null; S = null;
+  level = settings.start; peak = level; runOK = 0; runBad = 0;
+  best = readBest();                  // read fresh: never trust a stale in-memory value
+  clearTrial(); clearFeedback();
+  setTimer(1);
+  renderAnswers(colorCount(level));
+  updateHUD();
+}
+function showStart() {
+  resetGame();
+  phase = 'start';
+  layout();
+  showOverlay(startScreenHTML());
+}
+function startCountdown() {
+  if (phase !== 'start' && phase !== 'over') return;
+  ensureAudio();
+  closeDrawer();
+  resetGame();
+  S = newRoundState();
+  runCountdown();
+}
+function runCountdown() {
+  phase = 'countdown';
+  let n = 3;
+  const tick = () => {
+    if (n === 0) { hideOverlay(); beginRound(); return; }
+    showOverlay('<div class="count">' + n + '</div>');
+    beep(520, 0.08);
+    n--;
+    later(tick, 700);
+  };
+  tick();
+}
+function startLoop() {
+  const loop = () => {
+    const left = S.endAt - performance.now();
+    setTimer(left / S.roundMs);
+    if (left <= 0) { endRound(); return; }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+function beginRound() {
+  S.roundMs = settings.round * 1000;
+  S.endAt = performance.now() + S.roundMs;
+  beep(780, 0.1);
+  startLoop();
+  advance();
+  if (document.hidden || drawerOpen) pause();
+}
+function advance() {
+  phase = 'lock';
+  S.needAdvance = false;
+  S.cur = nextTrial(S.idx++, level, S.cur, S.warm, Math.random);
+  showTrial(S.cur);
+  later(present, popFor(SPEEDS[settings.speed]));
+}
+function present() {
+  phase = 'play';
+  S.needAdvance = false;
+  S.shownAt = performance.now();
+  const myTrial = S.trials;
+  later(() => { if (phase === 'play' && S.trials === myTrial) resolve(false, null); }, deadlineFor(level, SPEEDS[settings.speed]));
+}
+function respond(resp) {
+  if (phase !== 'play' || !S || !S.cur || paused || resp === null || resp >= S.cur.n) return;
+  resolve(checkAnswer(S.cur, resp), performance.now() - S.shownAt);
+}
+function resolve(ok, rt) {
+  phase = 'lock';
+  S.needAdvance = true;
+  S.trials++;
+  if (ok) S.correct++;
+  S.log.push({ ok, rt, congruent: S.cur.congruent, cue: S.cur.cue });
+  const prevMult = multFor(S.streak);
+  const r = scoreStep(S.score, S.streak, ok, BASE);
+  S.score = r.score; S.streak = r.streak;
+  if (S.score > best) commitBest();
+  const a = adapt({ level, runOK, runBad }, ok, settings.auto);
+  level = a.level; runOK = a.runOK; runBad = a.runBad;
+  peak = Math.max(peak, level);
+  updateHUD();
+  if (a.change) bumpLevel(a.change);
+  if (multFor(S.streak) > prevMult) bumpChip(multEl, 1);
+  boardEl.classList.add(ok ? 'ok' : 'bad');
+  markEl.textContent = ok ? '✓' : (rt === null ? '✗ slow' : '✗');
+  markEl.className = 'mark show ' + (ok ? 'ok' : 'bad');
+  beep(ok ? 880 : 220, ok ? 0.08 : 0.16, ok ? 'sine' : 'triangle');
+  later(() => { clearFeedback(); advance(); }, feedbackFor(SPEEDS[settings.speed]));
+}
+function summarize(st) {
+  const acc = st.trials ? Math.round(100 * st.correct / st.trials) : 0;
+  const rts = st.log.filter(t => t.rt !== null).map(t => t.rt);
+  return { acc, rt: Math.round(avg(rts)), accC: accBy(st.log, true), accI: accBy(st.log, false) };
+}
+function endRound() {
+  stopAll();
+  phase = 'over';
+  clearFeedback(); clearTrial();
+  setTimer(0);
+  commitBest();
+  const { acc, rt, accC, accI } = summarize(S);
+  const isBest = S.score > S.bestAtStart;
+  updateHUD();
+  beep(isBest ? 990 : 440, 0.25);
+  const pct = v => (v === null ? '–' : v + '%');
+  showOverlay('<div class="text">' + (isBest ? 'New best! 🎉' : 'Time!') + '</div><div class="stats">' +
+    '<span>Score</span><b>' + S.score + '</b><span>Accuracy</span><b>' + acc + '%</b>' +
+    '<span>Avg reaction</span><b>' + (rt ? rt + ' ms' : '–') + '</b>' +
+    '<span>Congruent</span><b>' + pct(accC) + '</b><span>Incongruent</span><b>' + pct(accI) + '</b>' +
+    '<span>Highest level</span><b>' + peak + '</b>' +
+    '<span>Best</span><b>' + best + '</b></div>' +
+    '<button class="btn" data-act="start">Play Again</button>');
+}
+
+// ─── PAUSE (hidden tab or open settings drawer) ───
+function pause() {
+  if (!S || paused || !['play', 'lock', 'countdown'].includes(phase)) return;
+  paused = { phase, left: S.endAt - performance.now() };
+  stopAll();
+  phase = 'paused';
+}
+function resume() {
+  if (!paused || document.hidden || drawerOpen) return;
+  const p = paused;
+  paused = null;
+  if (p.phase === 'countdown') { runCountdown(); return; }
+  S.endAt = performance.now() + p.left;
+  startLoop();
+  clearFeedback();
+  if (S.needAdvance || !S.cur) advance(); else present();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pause(); commitBest(); } else resume();
+});
+window.addEventListener('pagehide', commitBest);
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.start;
+  lvlVal.textContent = settings.start;
+  autoIn.checked = settings.auto;
+  hintsIn.checked = settings.hints;
+  const mark = (seg, attr, val) => seg.querySelectorAll('button').forEach(b => {
+    const on = b.dataset[attr] === String(val);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  mark(speedSeg, 'speed', settings.speed);
+  mark(roundSeg, 'round', settings.round);
+  applySpeed();
+}
+function openDrawer() {
+  drawerOpen = true;
+  panelEl.classList.add('open'); scrimEl.classList.add('show');
+  pause();
+}
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false;
+  panelEl.classList.remove('open'); scrimEl.classList.remove('show');
+  resume();
+}
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  level = settings.start; runOK = 0; runBad = 0;   // applies from the next word
+  peak = S ? Math.max(peak, level) : level;
+  updateHUD();
+  if (phase === 'start') { renderAnswers(colorCount(level)); showOverlay(startScreenHTML()); }
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; runOK = 0; runBad = 0; saveSettings(); });
+hintsIn.addEventListener('change', () => {
+  settings.hints = hintsIn.checked; saveSettings();
+  renderAnswers(shownColors);
+  if (S && S.cur) hintEl.textContent = settings.hints ? COLORS[S.cur.ink].sym : '';
+});
+speedSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.speed = b.dataset.speed; saveSettings(); renderPanel(); b.blur();
+});
+roundSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.round = Number(b.dataset.round); saveSettings(); renderPanel(); b.blur();
+});
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT: KEYBOARD ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;          // let the slider/checkbox use the keys
+  if (drawerOpen || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  ensureAudio();
+  if (phase === 'start' || phase === 'over') {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); startCountdown(); }
+    return;
+  }
+  const c = keyToColor(e.key, shownColors);
+  if (c !== null || e.key === ' ') e.preventDefault();
+  if (c !== null) respond(c);
+});
+
+// ─── BUTTONS (pointer events: mouse and touch share one path) ───
+document.addEventListener('pointerdown', ensureAudio, true);
+answersEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button[data-r]');
+  if (!b) return;
+  e.preventDefault();
+  respond(+b.dataset.r);
+});
+answersEl.addEventListener('click', e => {
+  const b = e.target.closest('button[data-r]');
+  if (b && e.detail === 0) respond(+b.dataset.r);
+});
+boardEl.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+overlayEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="start"]');
+  if (b) { b.blur(); startCountdown(); }
+});
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); commitBest(); showStart(); });
+function renderMute() {
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+}
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); renderMute(); muteBtn.blur(); });
+
+// ─── SELF-TEST ───
+function runSelfTest() {
+  const res = [];
+  const check = (name, cond) => res.push({ name, ok: !!cond });
+  const rng = mulberry32(2024);
+  const run500 = (lv, warm = 8, seed = 2024) => { const r = mulberry32(seed); let p = null; const out = [];
+    for (let i = 0; i < 500; i++) { const t = nextTrial(i, lv, p, warm, r); t.prev = p; out.push(t); p = t; } return out; };
+  const tr = run500(1);
+  check('first 8 trials are INK-only (warm-up)', tr.slice(0, 8).every(t => t.cue === 'ink') && warmupFor(1) === 8 && warmupFor(6) === 3);
+  const inc1 = tr.filter(t => !t.congruent).length / 500;
+  check('L1 incongruent share ' + Math.round(inc1 * 100) + '% near 60%', Math.abs(inc1 - 0.6) < 0.07);
+  check('congruent flag matches word/ink, answers consistent', tr.every(t => t.congruent === (t.word === t.ink) && correctAnswer(t) === t.answer && t.word < t.n && t.ink < t.n));
+  check('never the same stimulus twice running', [1, 6, 12].every(lv => run500(lv).every(t => !t.prev || !(t.prev.word === t.word && t.prev.ink === t.ink))));
+  const ans = [0, 0, 0, 0]; tr.forEach(t => ans[t.answer]++);
+  check('answers spread over all 4 colours ' + ans.join('/'), ans.every(n => n >= 80));
+  // level effects
+  check('level: colours 4 → 5 (L4) → 6 (L8)', [1, 3, 4, 7, 8, 12].map(colorCount).join() === '4,4,5,5,6,6' && run500(9).every(t => t.n === 6) && run500(9).some(t => t.word === 5 || t.ink === 5));
+  const inc12 = run500(12).filter(t => !t.congruent).length / 500;
+  check('level: incongruent share rises (L12 ' + Math.round(inc12 * 100) + '%)', inc12 > inc1 + 0.15);
+  const swRate = lv => { const t = run500(lv, 8, 99).slice(8); return t.filter(x => x.sw).length / t.length; };
+  check('level: cue switches more often (L1 ' + Math.round(swRate(1) * 100) + '% → L12 ' + Math.round(swRate(12) * 100) + '%)', swRate(12) > swRate(1) + 0.25 && Math.abs(swRate(5) - switchProb(5)) < 0.08);
+  check('level: distractor word only from L7, differs from main word', run500(6).every(t => !t.distract) && run500(9).some(t => t.distract) && run500(9).every(t => !t.distract || (t.distract.word !== t.word && t.distract.ink !== t.ink)));
+  check('level: tinted card only from L9, tint is a third colour', run500(8).every(t => t.tint === null) && run500(10).some(t => t.tint !== null) && run500(10).every(t => t.tint === null || (t.tint !== t.word && t.tint !== t.ink)));
+  check('level: deadline shrinks, floors hold', deadlineFor(1) > deadlineFor(6) && deadlineFor(6) > deadlineFor(12) && deadlineFor(12, SPEEDS.turbo) >= 800);
+  check('speed: scales deadline, feedback gap and pop animation', deadlineFor(5, SPEEDS.slow) > deadlineFor(5, 1) && deadlineFor(5, SPEEDS.turbo) < deadlineFor(5, 1) && feedbackFor(SPEEDS.turbo) < feedbackFor(1) && popFor(SPEEDS.slow) > popFor(1));
+  const seq = () => { let p = null, s = []; for (let i = 0; i < 12; i++) { p = nextTrial(i, 6, p, 3, Math.random); s.push(p.word + '' + p.ink + p.cue); } return s.join(); };
+  check('variety: two games produce different sequences', seq() !== seq());
+  // answer checking + keys
+  check('INK cue: ink colour correct, word colour wrong', checkAnswer({ cue: 'ink', word: 0, ink: 2 }, 2) && !checkAnswer({ cue: 'ink', word: 0, ink: 2 }, 0));
+  check('WORD cue: word correct, ink colour wrong', checkAnswer({ cue: 'word', word: 1, ink: 3 }, 1) && !checkAnswer({ cue: 'word', word: 1, ink: 3 }, 3));
+  check('keys: 1-6 and R/B/G/Y/P/O map in button order, limited to shown colours', keyToColor('1', 4) === 0 && keyToColor('4', 4) === 3 && keyToColor('5', 4) === null && keyToColor('5', 6) === 4 && keyToColor('r', 4) === 0 && keyToColor('B', 4) === 1 && keyToColor('Y', 4) === 3 && keyToColor('p', 4) === null && keyToColor('P', 6) === 4 && keyToColor('o', 6) === 5 && keyToColor('x', 6) === null);
+  check('accuracy split congruent/incongruent', (() => { const l = [{ ok: true, congruent: true }, { ok: false, congruent: true }, { ok: true, congruent: false }]; return accBy(l, true) === 50 && accBy(l, false) === 100 && accBy([], true) === null; })());
+  // streak / multiplier / adapt
+  check('mult: x1 at 0-3, x2 at 4, x5 cap', multFor(0) === 1 && multFor(3) === 1 && multFor(4) === 2 && multFor(12) === 4 && multFor(16) === 5 && multFor(50) === 5);
+  let sc = 0, st = 0;
+  for (let i = 0; i < 5; i++) { const r = scoreStep(sc, st, true, 50); sc = r.score; st = r.streak; }
+  check('score: 5 correct = 300; error resets streak', sc === 300 && st === 5 && scoreStep(sc, st, false, 50).streak === 0 && scoreStep(sc, st, false, 50).score === 300);
+  let ad = { level: 2, runOK: 0, runBad: 0 };
+  for (let i = 0; i < 4; i++) ad = adapt(ad, true, true);
+  check('adapt: 4 correct in a row → level up', ad.level === 3 && ad.change === 1);
+  ad = adapt(adapt(ad, false, true), false, true);
+  check('adapt: 2 misses in a row → level down', ad.level === 2 && ad.change === -1);
+  check('adapt: capped 1..12, fixed when auto off', adapt({ level: 12, runOK: 3, runBad: 0 }, true, true).level === 12 && adapt({ level: 1, runOK: 0, runBad: 1 }, false, true).level === 1 && adapt({ level: 5, runOK: 3, runBad: 0 }, true, false).level === 5);
+  // settings
+  const s1 = sanitizeSettings({ start: -3, speed: 'fastest', auto: 0, round: 100, hints: 'yes' });
+  check('settings: bad input sanitised', s1.start === 1 && s1.speed === 'normal' && s1.auto === true && s1.round === 45 && s1.hints === false);
+  const s2 = sanitizeSettings({ start: 8, speed: 'fast', auto: false, round: 60, hints: true });
+  check('settings: valid input kept', s2.start === 8 && s2.speed === 'fast' && s2.auto === false && s2.round === 60 && s2.hints === true);
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), s = computeSide(vw, vh, RESERVED, c);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh); };
+  check('layout: 360x640 fits, drawer panel', fits(360, 640) && !isWide(360, 640) && !isCompact(360, 640));
+  check('layout: 640x360 fits, compact', fits(640, 360) && isCompact(640, 360));
+  check('layout: 1440x900 fits, side panel, 420px board', fits(1440, 900) && isWide(1440, 900) && computeSide(1440, 900, RESERVED, false) === 420);
+  // simulated inputs through real handlers
+  const key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const play = c => { stopAll(); S = S || newRoundState(); phase = 'play'; S.shownAt = performance.now(); S.cur = Object.assign({ n: 4, congruent: false, sw: false, distract: null, tint: null }, c); };
+  resetGame(); S = newRoundState();
+  play({ cue: 'ink', word: 0, ink: 2 });
+  key('3');
+  check('input: key 3 (GREEN) on green ink scores 50', S.score === 50 && S.correct === 1 && S.trials === 1);
+  key('3');
+  check('input: ignored during feedback lock', S.trials === 1);
+  play({ cue: 'word', word: 0, ink: 2, sw: true });
+  key('g');
+  check('input: G (ink) on WORD cue is an error', S.trials === 2 && S.correct === 1 && S.streak === 0);
+  play({ cue: 'word', word: 3, ink: 1 });
+  answersEl.querySelector('[data-r="3"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+  check('input: YELLOW button on WORD "YELLOW" scores', S.trials === 3 && S.correct === 2);
+  play({ cue: 'ink', word: 0, ink: 1 });
+  key('6');
+  check('input: key for a colour not in play is ignored', S.trials === 3);
+  stopAll(); phase = 'countdown';
+  key('1');
+  check('input: ignored during countdown', S.trials === 3);
+  // level chip + answer buttons follow the level
+  resetGame(); S = newRoundState();
+  showTrial(nextTrial(0, 9, null, 0, rng));
+  check('render: 6 answer buttons at level 9', answersEl.children.length === 6);
+  showTrial(nextTrial(0, 1, null, 0, rng));
+  check('render: back to 4 answer buttons at level 1', answersEl.children.length === 4);
+  showTrial({ cue: 'word', word: 0, ink: 1, n: 4, congruent: false, sw: false, distract: null, tint: null });
+  check('render: WORD banner keeps its own size (no clash with the word style)', getComputedStyle(cueEl).fontSize !== getComputedStyle(wordEl).fontSize && cueEl.getBoundingClientRect().width < boardEl.getBoundingClientRect().width - 16);
+  for (let i = 0; i < 4; i++) { play({ cue: 'ink', word: 0, ink: 1 }); key('2'); }
+  check('level chip: 4 correct → Lv 2, highest level tracked', level === 2 && peak === 2 && lvlEl.textContent === 'Lv 2');
+  // panel handlers
+  stopAll(); phase = 'start';
+  lvlIn.value = '8'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+  check('panel: level slider sets live level + HUD + 6 buttons', level === 8 && lvlEl.textContent === 'Lv 8' && settings.start === 8 && answersEl.children.length === 6);
+  speedSeg.querySelector('[data-speed="fast"]').click();
+  check('panel: speed button updates setting', settings.speed === 'fast' && speedSeg.querySelector('.on').dataset.speed === 'fast');
+  hintsIn.checked = true; hintsIn.dispatchEvent(new Event('change', { bubbles: true }));
+  check('panel: shape-symbol toggle adds symbols to the buttons', settings.hints && answersEl.querySelector('.sw').textContent === '●');
+  hintsIn.checked = false; hintsIn.dispatchEvent(new Event('change', { bubbles: true }));
+  phase = 'play'; S = newRoundState(); S.endAt = performance.now() + 20000;
+  openDrawer();
+  key('1');
+  check('panel: drawer pauses the round and blocks game keys', phase === 'paused' && drawerOpen && timers.length === 0 && S.trials === 0);
+  key('Escape');
+  check('panel: Escape closes drawer and resumes', !drawerOpen && phase !== 'paused');
+  stopAll(); paused = null;
+  settings = sanitizeSettings({}); renderPanel();
+  // best score saved the moment it is beaten, survives New Game
+  const canStore = storageWorks();
+  save(BEST_KEY, 0);
+  showStart(); S = newRoundState();
+  play({ cue: 'ink', word: 2, ink: 0 });
+  key('r');
+  check('best: new best saved immediately mid-round', !canStore || (readBest() === 50 && S.score === 50));
+  stopAll();
+  newGameBtn.click();
+  check('best: survives New Game (read fresh)', !canStore || (best === 50 && bestEl.textContent === '50'));
+  try { localStorage.removeItem(BEST_KEY); } catch (e) { /* blocked */ }
+  check('best: self-test uses its own storage key', BEST_KEY.indexOf('brain.__selftest.') === 0);
+  S = newRoundState(); phase = 'play'; S.endAt = performance.now() + 30000;
+  pause();
+  check('pause: hidden tab stops timers', phase === 'paused' && timers.length === 0 && paused.left > 29000);
+  paused = null;
+  showStart();
+  check('restart: start screen, no timers or RAF, no audio', phase === 'start' && timers.length === 0 && rafId === 0 && actx === null);
+  const pass = res.filter(r => r.ok).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = 'PASS ' + pass + '/' + res.length + '\n' + res.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name).join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+muted = load('brain.muted', '0') === '1';
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (TESTING) runSelfTest();
+if (new URLSearchParams(location.search).has('openpanel')) openDrawer();
+</script>
+</body>
+</html>

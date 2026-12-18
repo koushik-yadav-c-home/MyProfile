@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Mirror Recall</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 480px, calc(100vh - 300px)); --w: min(92vw, 480px); }
+@supports (height: 100dvh) { :root { --side: min(92vw, 480px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header { display: flex; align-items: center; justify-content: space-between; width: var(--w); margin-bottom: 10px; gap: 8px; }
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+.scores { display: flex; gap: 8px; }
+.score-box { padding: 4px 12px; text-align: center; min-width: 62px; }
+.score-box .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 8px 16px; min-height: 44px; font-size: 14px;
+  cursor: pointer; touch-action: manipulation;
+}
+
+.hud { width: var(--w); display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  font-size: clamp(12px, 3.5vw, 14px); font-weight: 700; min-height: 24px; }
+.chip { font-size: 14px; padding: 2px 10px; min-width: 44px; text-align: center; }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+.board { position: relative; width: var(--side); height: var(--side); touch-action: none; }
+@keyframes pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+.ring { position: absolute; inset: -5px; border: 5px solid var(--good, #34d399); border-radius: 21px;
+  box-shadow: 0 0 22px rgba(var(--good-rgb, 52, 211, 153), 0.6), inset 0 0 22px rgba(var(--good-rgb, 52, 211, 153), 0.35); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.ring.bad { border-color: var(--bad, #f87171);
+  box-shadow: 0 0 22px rgba(var(--bad-rgb, 248, 113, 113), 0.6), inset 0 0 22px rgba(var(--bad-rgb, 248, 113, 113), 0.35); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.ring.show { opacity: 1; }
+.mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--side) * 0.26);
+  font-weight: 800; pointer-events: none; opacity: 0; z-index: 50; text-shadow: 0 0 28px currentColor, 0 0 6px currentColor; }
+.mark.show { animation: markfade 0.8s ease forwards; }
+@keyframes markfade { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 0.95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }
+
+.overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 10px; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s; overflow: hidden;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay .text { font-size: clamp(18px, calc(var(--side) * 0.085), 36px); font-weight: 900; margin-bottom: 8px; }
+.overlay .body { font-size: clamp(10px, calc(var(--side) * 0.036), 15px); line-height: 1.45; margin-bottom: 12px; }
+.overlay .body b { font-weight: 800; }
+
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; }
+.footer .btn { padding: 0 12px; min-width: 44px; font-size: 16px; }
+
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel { width: 230px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.panel > * { flex-shrink: 0; }
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button { min-height: 44px; border: none;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; }
+.panel .hint { font-size: 11px; line-height: 1.45; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300; width: min(290px, 86vw); border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 163, 230, 53), 0.35); transform: translateX(105%); transition: transform 0.22s ease; overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app { display: grid; grid-template-columns: var(--side) minmax(200px, 250px); column-gap: 14px; align-items: center; align-content: center; }
+body.compact .board { grid-column: 1; grid-row: 1 / span 6; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 3px 0; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it wins -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="memory">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Mirror Recall</div>
+  <div class="scores">
+    <div class="score-box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div class="score-box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg">Memorise the mirrors, predict where the beam exits.</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <span id="phaseInfo"></span>
+  <span id="trialInfo">Trial 0/10</span>
+</div>
+
+<div class="board" id="board">
+  <canvas id="cv"></canvas>
+  <div class="ring" id="ring"></div>
+  <div class="mark" id="mark"></div>
+  <div class="overlay" id="overlay">
+    <div class="text" id="overlayText"></div>
+    <div class="body" id="overlayBody"></div>
+    <button class="btn" id="overlayBtn">Start</button>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Start level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="12" step="1" value="1" aria-label="Start level">
+
+  <div class="lab"><span>Study time</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <div class="lab"><span>Trials per game</span></div>
+  <div class="seg" id="trialSeg">
+    <button data-trials="6">6</button>
+    <button data-trials="10">10</button>
+    <button data-trials="14">14</button>
+    <button data-trials="20">20</button>
+  </div>
+
+  <div class="lab"><span>Flip mirrors</span></div>
+  <div class="seg three" id="flipSeg">
+    <button data-flip="auto">Auto</button>
+    <button data-flip="always">Always</button>
+    <button data-flip="never">Never</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <p class="hint">Levels add mirrors, grow the grid 5×5 → 7×7 and shorten study time. Flip mirrors (purple, dashed ring) turn over each time a beam bounces off them; Auto brings them in from level 6. From level 9 there are two beams (A, B), at level 12 three: answer each exit in turn. Each beam starts from the board as you studied it. Changes apply from the next trial.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'mirror-recall';
+const MAX_LEVEL = 12;
+const SPEEDS = { slow: 1.5, normal: 1, fast: 0.75, turbo: 0.55 };
+const TRIAL_OPTS = [6, 10, 14, 20];
+const FLIP_OPTS = ['auto', 'always', 'never'];
+const RESERVED = 300, MAXW = 480;
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+const BEST_KEY = TESTING ? 'brain.__selftest.' + SLUG + '.best' : 'brain.' + SLUG + '.best';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+// neon palette for the dark theme (canvas cannot read CSS vars, so the values live here)
+const COL = { cell: 'rgba(130,150,230,0.09)', slot: 'rgba(160,175,255,0.17)', mirror: '#eef3ff', flip: '#a78bfa',
+  good: '#34d399', bad: '#f87171', text: '#fff', ink: '#0b0f1e', select: '#ffffff', glow: 'rgba(125,211,252,0.85)' };
+const BEAM = ['#ff4fd8', '#22d3ee', '#fde047'];          // beam colours A, B, C (also shown as letters)
+const EMIT = ['#ff6be0', '#4fdcf2', '#fde76a'];
+const LETTER = ['A', 'B', 'C'];
+
+let level = 1, peak = 1, trial = 0, score = 0, best = 0, correct = 0, beamsOK = 0, beamsAll = 0, phase = 'start';
+let cur = null, prevKey = '';
+let selected = -1, chosen = [], ai = 0;            // ai = which beam is being answered
+let studyLeft = 0, studyTotal = 1, animT = 0;
+let rafId = 0, lastT = 0, drawerOpen = false;
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try { const k = 'brain.__probe'; localStorage.setItem(k, '1'); const ok = localStorage.getItem(k) === '1'; localStorage.removeItem(k); return ok; }
+  catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-game never loses it
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    trials: TRIAL_OPTS.includes(Number(s.trials)) ? Number(s.trials) : 10,
+    flip: FLIP_OPTS.includes(s.flip) ? s.flip : 'auto',
+    auto: s.auto !== false,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+let muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING) return;
+  if (actx) { if (actx.state === 'suspended') actx.resume().catch(() => {}); return; }
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.07, delay = 0) {
+  if (muted || !actx) return;
+  try {
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const sndGood = () => { beep(660, 0.1); beep(880, 0.14, 'sine', 0.07, 0.09); };
+const sndBad = () => beep(200, 0.25, 'triangle', 0.08);
+
+// ─── TIMERS (pausable: tab hidden or settings drawer open) ───
+const timers = new Map();
+let timerSeq = 0, timersPaused = false;
+function later(fn, ms) {
+  const k = ++timerSeq, t = { fn, due: performance.now() + ms, rem: ms, h: null };
+  timers.set(k, t);
+  if (!timersPaused) t.h = setTimeout(() => { timers.delete(k); fn(); }, ms);
+  return k;
+}
+function clearTimers() { timers.forEach(t => clearTimeout(t.h)); timers.clear(); }
+function pauseTimers() {
+  if (timersPaused) return;
+  timersPaused = true;
+  const now = performance.now();
+  timers.forEach(t => { clearTimeout(t.h); t.rem = Math.max(0, t.due - now); });
+}
+function resumeTimers() {
+  if (!timersPaused) return;
+  timersPaused = false;
+  const now = performance.now();
+  timers.forEach((t, k) => { t.due = now + t.rem; t.h = setTimeout(() => { timers.delete(k); t.fn(); }, t.rem); });
+}
+function isPaused() { return document.hidden || drawerOpen; }
+function syncPause() {
+  if (isPaused()) { pauseTimers(); stopLoop(); }
+  else { resumeTimers(); if ((phase === 'study' || phase === 'anim') && !rafId) startLoop(); }
+}
+
+// ─── PURE LOGIC: BEAM ───
+function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+// dirs: 0 up, 1 right, 2 down, 3 left. cells: 0 empty, 1 '/', 2 '\'
+const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
+const SLASH = [1, 0, 3, 2];   // up→right, right→up, down→left, left→down
+const BACK = [3, 2, 1, 0];    // up→left, right→down, down→right, left→up
+// slots: top 0..N-1 (by col), right N..2N-1 (by row), bottom 2N..3N-1 (by col), left 3N..4N-1 (by row)
+function slotEntry(N, s) {
+  const side = Math.floor(s / N), i = s % N;
+  if (side === 0) return { r: 0, c: i, dir: 2 };
+  if (side === 1) return { r: i, c: N - 1, dir: 3 };
+  if (side === 2) return { r: N - 1, c: i, dir: 0 };
+  return { r: i, c: 0, dir: 1 };
+}
+function exitSlot(N, r, c) { if (r < 0) return c; if (c >= N) return N + r; if (r >= N) return 2 * N + c; return 3 * N + r; }
+function slotCell(N, s) { const e = slotEntry(N, s); return [e.r - DR[e.dir], e.c - DC[e.dir]]; }
+function trace(N, mir, flip, s, cap = 4 * N * N * 4) {
+  const m = mir.map(row => row.slice());
+  let { r, c, dir } = slotEntry(N, s);
+  const pts = [slotCell(N, s)], flips = [];
+  let bounces = 0;
+  for (let step = 0; step < cap; step++) {
+    if (r < 0 || r >= N || c < 0 || c >= N) { pts.push([r, c]); return { ok: true, exit: exitSlot(N, r, c), pts, flips, bounces }; }
+    pts.push([r, c]);
+    const t = m[r][c];
+    if (t) {
+      dir = t === 1 ? SLASH[dir] : BACK[dir];
+      bounces++;
+      if (flip && flip[r][c]) { m[r][c] = 3 - t; flips.push({ i: pts.length - 1, r, c }); }
+    }
+    r += DR[dir]; c += DC[dir];
+  }
+  return { ok: false, exit: -1, pts, flips, bounces };
+}
+function flipsFor(l, mode = 'auto') {
+  if (mode === 'never') return 0;
+  if (mode === 'always') return Math.max(1, Math.min(3, l - 5));
+  return l >= 6 ? Math.min(3, l - 5) : 0;
+}
+function beamsFor(l) { return l >= 12 ? 3 : l >= 9 ? 2 : 1; }
+function levelParams(l, mode = 'auto', spd = 1) {
+  const N = l <= 3 ? 5 : l <= 6 ? 6 : 7;
+  return {
+    N,
+    mirrors: Math.min(Math.floor(N * N * 0.4), 3 + l),
+    flips: flipsFor(l, mode),
+    beams: beamsFor(l),
+    studyMs: Math.round(Math.max(1200, Math.max(2000, 5000 - (l - 1) * 300) * spd)),
+    minBounce: Math.min(4, 1 + Math.floor(l / 2)),
+  };
+}
+function emptyGrid(N, v = 0) { return Array.from({ length: N }, () => Array(N).fill(v)); }
+function boardKey(b) { return b.N + '|' + b.mir.map(r => r.join('')).join('/') + '|' + b.flip.map(r => r.map(Number).join('')).join('/') + '|' + b.slots.join(','); }
+function genBoard(l, rng = Math.random, mode = 'auto', prev = '') {
+  const P = levelParams(l, mode), N = P.N;
+  for (let tries = 0; tries < 800; tries++) {
+    const mir = emptyGrid(N), flip = emptyGrid(N, false);
+    const idx = Array.from({ length: N * N }, (_, i) => i);
+    for (let i = 0; i < P.mirrors; i++) {
+      const j = i + Math.floor(rng() * (idx.length - i));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+      const k = idx[i];
+      mir[Math.floor(k / N)][k % N] = rng() < 0.5 ? 1 : 2;
+      if (i < P.flips) flip[Math.floor(k / N)][k % N] = true;
+    }
+    const slots = [];
+    while (slots.length < P.beams) { const s = Math.floor(rng() * 4 * N); if (!slots.includes(s)) slots.push(s); }
+    const res = slots.map(s => trace(N, mir, flip, s));
+    const need = tries < 600 ? P.minBounce : 1;
+    if (res.some(t => !t.ok)) continue;                                   // step cap hit → regenerate
+    if (res[0].bounces < need || res.some(t => t.bounces < 1)) continue;   // too easy
+    if (P.flips && !res.some(t => t.flips.length) && tries < 700) continue; // make flip mirrors matter
+    const b = { N, mir, flip, slots, res };
+    if (boardKey(b) === prev) continue;                                    // never the same board twice running
+    return b;
+  }
+  const mir = emptyGrid(N), flip = emptyGrid(N, false); mir[0][0] = 1;      // fallback (practically unreachable)
+  const slots = Array.from({ length: P.beams }, (_, i) => 3 * N + i);
+  return { N, mir, flip, slots, res: slots.map(s => trace(N, mir, flip, s)) };
+}
+function nextLevel(l, ok, auto = true) { if (!auto) return l; return ok ? Math.min(MAX_LEVEL, l + 1) : Math.max(1, l - 1); }
+function trialPoints(l, nCorrect) { return 10 * l * nCorrect; }
+function ringOrder(N) {
+  const o = [];
+  for (let i = 0; i < N; i++) o.push(i);
+  for (let i = 0; i < N; i++) o.push(N + i);
+  for (let i = N - 1; i >= 0; i--) o.push(2 * N + i);
+  for (let i = N - 1; i >= 0; i--) o.push(3 * N + i);
+  return o;
+}
+// hit test in cell units (board = N+2 cells); nearest slot within the outer band, else -1
+function slotAt(N, cx, cy) {
+  const T = N + 2, band = 1.7;
+  if (cx < 0 || cy < 0 || cx > T || cy > T) return -1;
+  if (!(cx < band || cy < band || cx > T - band || cy > T - band)) return -1;
+  let bestS = -1, bestD = Infinity;
+  for (let s = 0; s < 4 * N; s++) { const [r, c] = slotCell(N, s), d = (cx - (c + 1.5)) ** 2 + (cy - (r + 1.5)) ** 2; if (d < bestD) { bestD = d; bestS = s; } }
+  return bestS;
+}
+function needConfirm(cellPx, pointerType) { return pointerType !== 'mouse' && cellPx < 44; }
+// beam animation offsets: each beam occupies [off[b], off[b] + len[b]] of animT
+function animPlan(res) { const off = []; let t = 0; res.forEach(r => { off.push(t); t += r.pts.length - 1; }); return { off, total: t }; }
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact, wide) {
+  const s = compact ? Math.min(MAXW, vh - 28, vw - 300) : Math.min(MAXW, vw * 0.92, vh - reserved, wide ? vw - 290 : Infinity);
+  return Math.max(150, Math.floor(s));
+}
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), cv = $('cv'), ctx = cv.getContext('2d'), markEl = $('mark'), ringEl = $('ring');
+const scoreEl = $('score'), bestEl = $('best'), lvlEl = $('lvl');
+const overlayEl = $('overlay'), overlayText = $('overlayText'), overlayBody = $('overlayBody'), overlayBtn = $('overlayBtn');
+const trialInfo = $('trialInfo'), phaseInfo = $('phaseInfo');
+const muteBtn = $('muteBtn'), newGameBtn = $('newGameBtn'), gearBtn = $('gearBtn');
+const panelEl = $('panel'), panelClose = $('panelClose'), scrimEl = $('scrim');
+const lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), autoIn = $('autoIn'), speedSeg = $('speedSeg'), trialSeg = $('trialSeg'), flipSeg = $('flipSeg');
+const storeWarn = $('storeWarn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh), wide = isWide(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', wide);
+  if (wide && drawerOpen) closeDrawer();
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  const side = computeSide(vw, vh, reserved, compact, wide);
+  document.documentElement.style.setProperty('--side', side + 'px');
+  document.documentElement.style.setProperty('--w', Math.floor(Math.min(vw * 0.92, Math.max(side, 330))) + 'px');
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(side * dpr); cv.height = Math.round(side * dpr);
+  draw();
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function glyph(sym, x, y, size, color = COL.text) {
+  ctx.fillStyle = color; ctx.font = `800 ${size}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, x, y + size * 0.06);
+}
+function drawMirror(x, y, cs, t, isFlip) {
+  const p = cs * 0.2;
+  ctx.strokeStyle = isFlip ? COL.flip : COL.mirror; ctx.lineWidth = Math.max(3, cs * 0.1); ctx.lineCap = 'round';
+  ctx.shadowColor = isFlip ? COL.flip : COL.glow; ctx.shadowBlur = cs * 0.28;
+  ctx.beginPath();
+  if (t === 1) { ctx.moveTo(x + p, y + cs - p); ctx.lineTo(x + cs - p, y + p); } else { ctx.moveTo(x + p, y + p); ctx.lineTo(x + cs - p, y + cs - p); }
+  ctx.stroke();
+  if (isFlip) {   // flip mirrors: purple with a dashed orbit
+    ctx.lineWidth = Math.max(1.5, cs * 0.04); ctx.setLineDash([cs * 0.08, cs * 0.07]);
+    ctx.beginPath(); ctx.arc(x + cs / 2, y + cs / 2, cs * 0.4, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.shadowBlur = 0;
+}
+function draw() {
+  const W = cv.width;
+  if (!W) return;
+  const N = cur ? cur.N : levelParams(level).N, T = N + 2, cs = W / T, pad = cs * 0.07;
+  const multi = cur && cur.slots.length > 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, W);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { ctx.fillStyle = COL.cell; rrect((c + 1) * cs + pad, (r + 1) * cs + pad, cs - 2 * pad, cs - 2 * pad, cs * 0.12); ctx.fill(); }
+  const reveal = phase === 'study' || phase === 'anim' || phase === 'feedback';
+  const showEmit = cur && (phase === 'answer' || phase === 'anim' || phase === 'feedback');
+  const plan = cur ? animPlan(cur.res) : null;
+  const done = phase === 'feedback';
+  for (let s = 0; s < 4 * N; s++) {
+    const [r, c] = slotCell(N, s), x = (c + 1) * cs, y = (r + 1) * cs, cx = x + cs / 2, cy = y + cs / 2;
+    const emitIdx = showEmit ? cur.slots.indexOf(s) : -1;
+    let fill = COL.slot, sym = '', symCol = COL.text;
+    if (emitIdx >= 0) fill = EMIT[emitIdx];
+    if (done) {
+      const exitIdx = cur.res.findIndex(t => t.exit === s), wrongIdx = chosen.findIndex((ch, b) => ch === s && cur.res[b].exit !== s);
+      if (exitIdx >= 0) { fill = COL.good; sym = multi ? LETTER[exitIdx] + '✓' : '✓'; symCol = COL.ink; }
+      else if (wrongIdx >= 0) { fill = COL.bad; sym = multi ? LETTER[wrongIdx] + '✗' : '✗'; symCol = COL.ink; }
+    }
+    if (fill !== COL.slot) { ctx.shadowColor = fill; ctx.shadowBlur = cs * 0.3; }
+    ctx.fillStyle = fill; rrect(x + pad * 2, y + pad * 2, cs - 4 * pad, cs - 4 * pad, cs * 0.18); ctx.fill();
+    ctx.shadowBlur = 0;
+    const picked = chosen.indexOf(s);
+    if ((s === selected && phase === 'answer') || (picked >= 0 && !done)) {
+      ctx.strokeStyle = picked >= 0 ? BEAM[picked] : COL.select; ctx.lineWidth = Math.max(2, cs * 0.07);
+      rrect(x + pad, y + pad, cs - 2 * pad, cs - 2 * pad, cs * 0.2); ctx.stroke();
+      if (picked >= 0 && multi && emitIdx < 0) { sym = LETTER[picked]; symCol = BEAM[picked]; }
+    }
+    if (emitIdx >= 0 && !sym) {      // inward arrow (+ letter when several beams)
+      const e = slotEntry(N, s), a = Math.atan2(DR[e.dir], DC[e.dir]), L = multi ? cs * 0.13 : cs * 0.24;
+      const ax = multi ? cx + Math.cos(a) * cs * 0.22 : cx, ay = multi ? cy + Math.sin(a) * cs * 0.22 : cy;
+      ctx.fillStyle = COL.ink; ctx.beginPath();
+      ctx.moveTo(ax + Math.cos(a) * L, ay + Math.sin(a) * L);
+      ctx.lineTo(ax + Math.cos(a + 2.4) * L, ay + Math.sin(a + 2.4) * L);
+      ctx.lineTo(ax + Math.cos(a - 2.4) * L, ay + Math.sin(a - 2.4) * L);
+      ctx.fill();
+      if (multi) glyph(LETTER[emitIdx], cx - Math.cos(a) * cs * 0.1, cy - Math.sin(a) * cs * 0.1, cs * 0.3, COL.ink);
+    } else if (sym) glyph(sym, cx, cy, cs * (sym.length > 1 ? 0.32 : 0.45), symCol);
+  }
+  if (!cur) return;
+  // which beam is animating, and the mirror state at that moment
+  const tA = Math.max(0, animT);      // never index pts[-1], even if animT dips below 0
+  let bi = 0, localT = tA;
+  if (plan && phase !== 'study') {
+    for (let b = 0; b < cur.res.length; b++) if (tA >= plan.off[b]) { bi = b; localT = tA - plan.off[b]; }
+  }
+  if (reveal) {
+    const m = cur.mir.map(row => row.slice());
+    if (phase !== 'study') cur.res[bi].flips.forEach(f => { if (f.i <= localT) m[f.r][f.c] = 3 - m[f.r][f.c]; });
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (m[r][c]) drawMirror((c + 1) * cs, (r + 1) * cs, cs, m[r][c], cur.flip[r][c]);
+  }
+  if (phase === 'anim' || phase === 'feedback') {
+    for (let b = 0; b <= bi; b++) {
+      const pts = cur.res[b].pts, upto = b < bi ? pts.length - 1 : Math.min(localT, pts.length - 1);
+      ctx.strokeStyle = BEAM[b]; ctx.lineWidth = Math.max(3, cs * 0.09); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.globalAlpha = b < bi ? 0.45 : 0.95; ctx.shadowColor = BEAM[b]; ctx.shadowBlur = cs * 0.35;
+      const P = i => [(pts[i][1] + 1.5) * cs, (pts[i][0] + 1.5) * cs];
+      ctx.beginPath(); ctx.moveTo(...P(0));
+      const whole = Math.floor(upto);
+      for (let i = 1; i <= whole; i++) ctx.lineTo(...P(i));
+      if (whole < pts.length - 1) { const f = upto - whole, a = P(whole), q = P(whole + 1); ctx.lineTo(a[0] + (q[0] - a[0]) * f, a[1] + (q[1] - a[1]) * f); }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  }
+  if (phase === 'study') {     // countdown ring in the top-left corner
+    const cx = cs / 2, cy = cs / 2, rad = cs * 0.34, frac = Math.max(0, studyLeft / studyTotal);
+    ctx.lineWidth = Math.max(3, cs * 0.09);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = EMIT[0]; ctx.beginPath(); ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); ctx.stroke();
+    glyph(String(Math.ceil(studyLeft / 1000)), cx, cy, cs * 0.32);
+  }
+}
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  bestEl.textContent = Math.max(best, score);
+  trialInfo.textContent = `Trial ${trial}/${settings.trials}`;
+  lvlEl.textContent = 'Lv ' + level;
+}
+function bumpLevel(change) {
+  if (!change) return;
+  lvlEl.classList.remove('bump-up', 'bump-down'); void lvlEl.offsetWidth;
+  lvlEl.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+}
+function setPhaseText(t) { phaseInfo.textContent = t; }
+function flash(ok) {
+  ringEl.classList.toggle('bad', !ok); ringEl.classList.add('show');
+  markEl.textContent = ok ? '✓' : '✗'; markEl.style.color = ok ? COL.good : COL.bad;
+  markEl.classList.remove('show'); void markEl.offsetWidth; markEl.classList.add('show');
+  later(() => ringEl.classList.remove('show'), 600);
+  ok ? sndGood() : sndBad();
+}
+function showOverlay(title, html, btn) { overlayText.textContent = title; overlayBody.innerHTML = html; overlayBtn.textContent = btn; overlayEl.classList.add('show'); }
+function hideOverlay() { overlayEl.classList.remove('show'); }
+function startScreen() {
+  showOverlay('Mirror Recall',
+    'Study the mirrors before they vanish.<br>A beam fires from the coloured arrow.<br>' +
+    'Tap the edge slot where it will exit.<br>Keys: ← → pick a slot, Space / Enter confirm.', `Start · Level ${settings.start}`);
+}
+
+// ─── LOOP (only runs during study countdown and beam animation) ───
+// clamp: paused time is not counted, and the first frame's timestamp can be earlier than
+// startLoop()'s performance.now(); a negative dt used to rewind the beam and crash draw()
+function frameDt(now, last) { return Math.max(0, Math.min(50, now - last)); }
+function startLoop() { stopLoop(); lastT = performance.now(); rafId = requestAnimationFrame(tick); }
+function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+function tick(now) {
+  rafId = 0;
+  if (isPaused()) return;
+  const dt = frameDt(now, lastT); lastT = now;
+  if (phase === 'study') {
+    studyLeft -= dt;
+    if (studyLeft <= 0) { beginAnswer(); draw(); return; }
+  } else if (phase === 'anim') {
+    const total = animPlan(cur.res).total, prev = Math.floor(animT);
+    animT += dt / 110;
+    if (Math.floor(animT) !== prev) beep(900, 0.02, 'sine', 0.015);
+    if (animT >= total) { animT = total; phase = 'feedback'; draw(); finishTrial(); return; }
+  } else return;
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+
+// ─── GAME FLOW ───
+function resetGame() {
+  clearTimers(); stopLoop();
+  level = settings.start; peak = level; trial = 0; score = 0; correct = 0; beamsOK = 0; beamsAll = 0;
+  cur = null; selected = -1; chosen = []; ai = 0;
+  best = readBest();
+  ringEl.classList.remove('show');
+  updateHUD();
+}
+function showStart() { resetGame(); phase = 'start'; setPhaseText(''); draw(); startScreen(); }
+function newGame() { ensureAudio(); closeDrawer(); resetGame(); hideOverlay(); nextTrial(); }
+function nextTrial() {
+  if (trial >= settings.trials) { endGame(); return; }
+  trial++;
+  cur = genBoard(level, Math.random, settings.flip, prevKey);
+  prevKey = boardKey(cur);
+  selected = -1; chosen = []; ai = 0; animT = 0;
+  studyTotal = studyLeft = levelParams(level, settings.flip, SPEEDS[settings.speed]).studyMs;
+  phase = 'study';
+  updateHUD(); setPhaseText(cur.slots.length > 1 ? `Memorise! (${cur.slots.length} beams)` : 'Memorise!');
+  draw();
+  if (!isPaused()) startLoop();
+}
+function answerPrompt() {
+  const multi = cur.slots.length > 1;
+  setPhaseText(multi ? `Exit for beam ${LETTER[ai]}?` : 'Where does it exit?');
+}
+function beginAnswer() { phase = 'answer'; answerPrompt(); beep(600, 0.06, 'sine', 0.04); }
+function submit(s) {
+  if (phase !== 'answer' || s < 0 || drawerOpen) return;
+  chosen.push(s); selected = -1;
+  if (chosen.length < cur.slots.length) { ai++; answerPrompt(); beep(520, 0.05, 'sine', 0.04); draw(); return; }
+  phase = 'anim'; animT = 0;
+  setPhaseText('Tracing…');
+  startLoop();
+}
+function finishTrial() {
+  const nOK = cur.res.filter((t, b) => chosen[b] === t.exit).length, ok = nOK === cur.res.length;
+  phase = 'feedback';
+  if (ok) correct++;
+  beamsOK += nOK; beamsAll += cur.res.length;
+  score += trialPoints(level, nOK);
+  if (score > best) commitBest();
+  const old = level;
+  level = nextLevel(level, ok, settings.auto);
+  peak = Math.max(peak, level);
+  setPhaseText(ok ? 'Correct!' : cur.res.length > 1 ? `${nOK}/${cur.res.length} beams right` : 'Missed');
+  updateHUD(); bumpLevel(level - old); draw(); flash(ok);
+  later(() => { if (trial >= settings.trials) endGame(); else nextTrial(); }, 1600);
+}
+function endGame() {
+  clearTimers(); stopLoop();
+  phase = 'end';
+  commitBest();
+  updateHUD(); setPhaseText('Done'); draw();
+  showOverlay('Game Over',
+    `Score: <b>${score}</b> · Best: <b>${best}</b><br>Highest level: <b>${peak}</b><br>` +
+    `Accuracy: <b>${trial ? Math.round(100 * correct / trial) : 0}%</b> (${correct}/${trial} trials)<br>` +
+    `Beams predicted: <b>${beamsOK}/${beamsAll}</b>`, 'Play Again');
+}
+
+// ─── SETTINGS PANEL ───
+function segOn(seg, attr, val) { seg.querySelectorAll('button').forEach(b => { const on = b.dataset[attr] === String(val); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function renderPanel() {
+  lvlIn.value = settings.start; lvlVal.textContent = settings.start; autoIn.checked = settings.auto;
+  segOn(speedSeg, 'speed', settings.speed); segOn(trialSeg, 'trials', settings.trials); segOn(flipSeg, 'flip', settings.flip);
+}
+function openDrawer() { drawerOpen = true; panelEl.classList.add('open'); scrimEl.classList.add('show'); syncPause(); }
+function closeDrawer() { if (!drawerOpen) return; drawerOpen = false; panelEl.classList.remove('open'); scrimEl.classList.remove('show'); syncPause(); }
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  const old = level;
+  level = settings.start; peak = Math.max(peak, level);      // applies from the next trial
+  updateHUD(); bumpLevel(level - old);
+  if (phase === 'start') { draw(); startScreen(); }
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; saveSettings(); });
+function segHandler(seg, attr, conv) {
+  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings[attr] = conv(b.dataset[attr]); saveSettings(); renderPanel(); updateHUD(); b.blur(); });
+}
+segHandler(speedSeg, 'speed', String); segHandler(trialSeg, 'trials', Number); segHandler(flipSeg, 'flip', String);
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT ───
+document.addEventListener('pointerdown', ensureAudio, true);
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (phase !== 'answer' || !cur || drawerOpen) return;
+  const r = cv.getBoundingClientRect(), cell = r.width / (cur.N + 2);
+  const s = slotAt(cur.N, (e.clientX - r.left) / cell, (e.clientY - r.top) / cell);
+  if (s < 0) return;
+  if (needConfirm(cell, e.pointerType) && selected !== s) { selected = s; beep(500, 0.04, 'sine', 0.03); setPhaseText('Tap again to confirm'); draw(); return; }
+  submit(s);
+});
+document.addEventListener('keydown', e => {
+  const k = e.key;
+  if (k === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (drawerOpen) return;
+  if (k === ' ' || k === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (phase === 'start' || phase === 'end') newGame();
+    else if (phase === 'answer' && selected >= 0) submit(selected);
+    return;
+  }
+  if (phase !== 'answer' || !cur) return;
+  const step = (k === 'ArrowRight' || k === 'ArrowDown') ? 1 : (k === 'ArrowLeft' || k === 'ArrowUp') ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  const order = ringOrder(cur.N);
+  let idx = order.indexOf(selected >= 0 ? selected : cur.slots[ai]);
+  selected = order[(idx + step + order.length) % order.length];
+  draw();
+});
+document.addEventListener('visibilitychange', () => { syncPause(); if (document.hidden) commitBest(); });
+window.addEventListener('pagehide', commitBest);
+
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); newGame(); });
+overlayBtn.addEventListener('click', () => { overlayBtn.blur(); newGame(); });
+function renderMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound'); }
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); renderMute(); muteBtn.blur(); });
+
+// ─── SELF TEST ───
+function runSelfTest() {
+  const res = [];
+  const check = (name, fn) => { let ok = false; try { ok = !!fn(); } catch (e) { ok = false; name += ' (' + e.message + ')'; } res.push((ok ? 'ok   ' : 'FAIL ') + name); };
+  const N = 5, E = () => emptyGrid(N), F = () => emptyGrid(N, false);
+
+  // beam tracing on hand-made boards
+  check('empty board: beam goes straight across', () => trace(N, E(), F(), 3 * N + 2).exit === N + 2 && trace(N, E(), F(), 1).exit === 2 * N + 1);
+  check("'/' turns right→up", () => { const m = E(); m[2][2] = 1; const t = trace(N, m, F(), 3 * N + 2); return t.exit === 2 && t.bounces === 1; });
+  check("'\\' turns right→down", () => { const m = E(); m[2][2] = 2; return trace(N, m, F(), 3 * N + 2).exit === 2 * N + 2; });
+  check("'/' up→right and '\\' down→right", () => { const a = E(); a[3][1] = 1; const b = E(); b[1][1] = 2; return trace(N, a, F(), 2 * N + 1).exit === N + 3 && trace(N, b, F(), 1).exit === N + 1; });
+  const fm = E(); fm[2][1] = 2; fm[2][3] = 1; fm[1][3] = 1; fm[1][4] = 2; fm[3][4] = 1; fm[3][3] = 2;
+  check('static board: known exit (right slot 2)', () => trace(N, fm, F(), 1).exit === N + 2);
+  check('flip mirror toggles after each bounce: exit changes to top slot 1', () => {
+    const ff = F(); ff[2][3] = true; const t = trace(N, fm, ff, 1);
+    return t.exit === 1 && t.flips.length === 2 && t.bounces === 8 && fm[2][3] === 1;
+  });
+  check('step cap reports non-termination', () => trace(N, fm, F(), 1, 3).ok === false);
+
+  // generated boards & level bands
+  check('every generated board exits, every beam (levels 1-12 x 3 flip modes, 540 boards)', () => {
+    const rng = mulberry32(99);
+    for (let k = 0; k < 540; k++) {
+      const l = 1 + (k % MAX_LEVEL), mode = FLIP_OPTS[k % 3], b = genBoard(l, rng, mode), P = levelParams(l, mode);
+      if (b.N !== P.N || b.slots.length !== P.beams || new Set(b.slots).size !== P.beams) return false;
+      for (let i = 0; i < b.slots.length; i++) { const t = trace(b.N, b.mir, b.flip, b.slots[i]); if (!b.res[i].ok || t.exit !== b.res[i].exit || t.exit < 0 || t.exit >= 4 * b.N) return false; }
+      let cnt = 0, fl = 0; b.mir.forEach((row, r) => row.forEach((v, c) => { if (v) cnt++; if (b.flip[r][c]) fl++; }));
+      if (cnt !== P.mirrors || fl !== P.flips) return false;
+    }
+    return true;
+  });
+  check('never the same board twice in a row (300 boards, level 1)', () => { const rng = mulberry32(3); let prev = ''; for (let i = 0; i < 300; i++) { const b = genBoard(1, rng, 'auto', prev), k = boardKey(b); if (k === prev) return false; prev = k; } return true; });
+  check('flip mode: auto from level 6, always >= 1, never 0', () => flipsFor(5) === 0 && flipsFor(6) >= 1 && flipsFor(1, 'always') === 1 && flipsFor(12, 'never') === 0 && flipsFor(12) === 3);
+  check('level bands: 1 beam <9, 2 beams 9-11, 3 beams at 12', () => beamsFor(8) === 1 && beamsFor(9) === 2 && beamsFor(11) === 2 && beamsFor(12) === 3);
+  check('difficulty rises: grid 5→7, more mirrors, shorter study', () => {
+    const a = levelParams(1), b = levelParams(10);
+    return a.N === 5 && levelParams(5).N === 6 && b.N === 7 && b.mirrors > a.mirrors && b.studyMs < a.studyMs && b.studyMs >= 2000;
+  });
+  check('study speed setting scales study time (floor 1.2 s)', () => levelParams(3, 'auto', SPEEDS.slow).studyMs > levelParams(3).studyMs && levelParams(3, 'auto', SPEEDS.turbo).studyMs < levelParams(3).studyMs && levelParams(12, 'auto', SPEEDS.turbo).studyMs >= 1200);
+  check('level up on correct, down on wrong, capped 1..12; auto off fixes it', () => nextLevel(3, true) === 4 && nextLevel(3, false) === 2 && nextLevel(1, false) === 1 && nextLevel(MAX_LEVEL, true) === MAX_LEVEL && nextLevel(4, true, false) === 4);
+  check('scoring by level and correct beams', () => trialPoints(4, 1) === 40 && trialPoints(4, 0) === 0 && trialPoints(10, 2) === 200);
+  check('beam animation plan is sequential', () => { const p = animPlan([{ pts: [0, 0, 0] }, { pts: [0, 0, 0, 0] }]); return p.off[0] === 0 && p.off[1] === 2 && p.total === 5; });
+  check('slot hit test and ring order', () => { const o = ringOrder(5); return slotAt(5, 3.5, 0.5) === 2 && slotAt(5, 6.5, 1.5) === 5 && slotAt(5, 0.3, 5.5) === 19 && slotAt(5, 3.5, 3.5) === -1 && o.length === 20 && new Set(o).size === 20; });
+  check('small touch slots need a confirm tap, mouse does not', () => needConfirm(36, 'touch') && !needConfirm(36, 'mouse') && !needConfirm(50, 'touch'));
+
+  // settings
+  check('settings sanitised', () => { const s = sanitizeSettings({ start: 40, speed: 'x', trials: 3, flip: 'sometimes', auto: 0 }); return s.start === 1 && s.speed === 'normal' && s.trials === 10 && s.flip === 'auto' && s.auto === true; });
+  check('settings kept when valid', () => { const s = sanitizeSettings({ start: 12, speed: 'slow', trials: 20, flip: 'never', auto: false }); return s.start === 12 && s.speed === 'slow' && s.trials === 20 && s.flip === 'never' && !s.auto; });
+  check('level slider sets live level + Lv chip', () => {
+    lvlIn.value = '9'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    const ok = level === 9 && settings.start === 9 && lvlEl.textContent === 'Lv 9';
+    lvlIn.value = '1'; lvlIn.dispatchEvent(new Event('input', { bubbles: true })); return ok;
+  });
+  check('study / trials / flip buttons update settings', () => {
+    speedSeg.querySelector('[data-speed="turbo"]').click(); trialSeg.querySelector('[data-trials="14"]').click(); flipSeg.querySelector('[data-flip="always"]').click();
+    const ok = settings.speed === 'turbo' && settings.trials === 14 && settings.flip === 'always' && flipSeg.querySelector('.on').dataset.flip === 'always' && trialInfo.textContent.endsWith('/14');
+    settings = sanitizeSettings({}); renderPanel(); updateHUD(); return ok;
+  });
+
+  // two-beam answer flow + best saved mid-game
+  const canStore = storageWorks();
+  save(BEST_KEY, 0);
+  resetGame();
+  level = 9; cur = genBoard(9, mulberry32(21)); phase = 'answer'; chosen = []; ai = 0;
+  submit(cur.res[0].exit);
+  check('two beams: first answer asks for beam B', () => phase === 'answer' && ai === 1 && chosen.length === 1 && phaseInfo.textContent.includes('B'));
+  submit(cur.res[1].exit); stopLoop();
+  check('second answer starts the trace', () => phase === 'anim' && chosen.length === 2);
+  finishTrial();
+  check('both right: scores 2 beams x level, level up, best saved at once', () => score === 180 && level === 10 && correct === 1 && (!canStore || readBest() === 180));
+  clearTimers();
+  newGame(); clearTimers(); stopLoop();
+  check('best survives New Game', () => !canStore || (best === 180 && bestEl.textContent === '180' && score === 0));
+  try { localStorage.removeItem(BEST_KEY); } catch (e) {}
+
+  check('drawer pauses timers + blocks answers; close resumes', () => {
+    phase = 'answer'; later(() => {}, 9999); openDrawer();
+    const n = chosen.length; submit(0); const p = timersPaused && chosen.length === n;
+    closeDrawer(); const r = !timersPaused; clearTimers(); stopLoop(); return p && r;
+  });
+
+  // regression: the first rAF timestamp is often earlier than startLoop()'s performance.now()
+  check('trace starts even when the first frame timestamp is earlier (no negative dt / crash)', () => {
+    cur = genBoard(9, mulberry32(5)); phase = 'anim'; animT = 0; chosen = cur.res.map(t => t.exit);
+    const okDt = frameDt(990, 1000) === 0 && frameDt(1040, 1000) === 40 && frameDt(5000, 1000) === 50;
+    animT = -0.4; draw();                       // must not read pts[-1] (used to throw and kill the loop)
+    animT = 3.5; draw();
+    phase = 'start'; cur = null; chosen = []; animT = 0;
+    return okDt;
+  });
+
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), w = isWide(vw, vh), s = computeSide(vw, vh, RESERVED, c, w);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh) && (!w || s + 264 <= vw); };
+  check('board fits 360x640 phone (drawer)', () => fits(360, 640) && !isWide(360, 640));
+  check('board fits 640x360 landscape (compact)', () => fits(640, 360) && isCompact(640, 360));
+  check('board fits 1440x900 desktop (side panel)', () => fits(1440, 900) && isWide(1440, 900) && computeSide(1440, 900, RESERVED, false, true) === MAXW);
+
+  showStart();
+  check('no audio / loop / timers started by the self-test', () => actx === null && rafId === 0 && timers.size === 0);
+
+  const pass = res.filter(r => r.startsWith('ok')).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${res.length}\n` + res.join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (new URLSearchParams(location.search).has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>

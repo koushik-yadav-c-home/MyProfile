@@ -1,0 +1,167 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Brain Games — shared "neon arcade" theme
+   Loaded AFTER each page's inline <style>, so these rules win over any older
+   inline colours with the same selector. Layout (board sizing, compact/wide
+   modes, drawer position) stays inline in each page; this file is visual only.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0f1e;
+  --surface: #141a2e;
+  --raised: #1c2440;
+  --line: #2a3458;
+  --text: #e8ecff;
+  --muted: #9aa3c7;
+  --good: #34d399;  --good-rgb: 52, 211, 153;
+  --bad: #f87171;   --bad-rgb: 248, 113, 113;
+  --gold: #fde047;
+  --violet-rgb: 124, 58, 237;
+  /* category accents */
+  --c-speed: #22d3ee; --c-memory: #e879f9; --c-attention: #a3e635; --c-flexibility: #fbbf24; --c-logic: #fb7185;
+  /* default accent (overridden by data-cat) */
+  --accent: #22d3ee; --accent-rgb: 34, 211, 238;
+  --accent-ink: #061018;      /* text on an accent fill */
+  --radius: 14px;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+[data-cat="speed"]       { --accent: #22d3ee; --accent-rgb: 34, 211, 238; }
+[data-cat="memory"]      { --accent: #e879f9; --accent-rgb: 232, 121, 249; }
+[data-cat="attention"]   { --accent: #a3e635; --accent-rgb: 163, 230, 53; }
+[data-cat="flexibility"] { --accent: #fbbf24; --accent-rgb: 251, 191, 36; }
+[data-cat="logic"]       { --accent: #fb7185; --accent-rgb: 251, 113, 133; }
+
+/* ─── PAGE ─── */
+body {
+  font-family: var(--font);
+  color: var(--text);
+  background:
+    radial-gradient(1100px 650px at 50% -12%, rgba(var(--accent-rgb), 0.16), transparent 62%),
+    radial-gradient(900px 600px at 105% 110%, rgba(var(--violet-rgb), 0.20), transparent 60%),
+    radial-gradient(700px 500px at -10% 100%, rgba(var(--accent-rgb), 0.07), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+/* faint dot grid behind everything (z-index -1 keeps it under the page, never over the drawer) */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.6px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+          mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+}
+::selection { background: rgba(var(--accent-rgb), 0.35); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ─── HEADER ─── */
+.title {
+  font-weight: 900; letter-spacing: 0.3px;
+  background: linear-gradient(92deg, #fff 0%, var(--accent) 85%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.35));
+}
+.score-box {
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35), inset 0 0 14px rgba(var(--accent-rgb), 0.08);
+}
+.score-box .label { color: var(--muted); font-weight: 700; letter-spacing: 1px; }
+.score-box .value { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
+.subtitle .msg, .msg { color: var(--muted); }
+.hud { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ─── BUTTONS ─── */
+.btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 60%), var(--accent);
+  color: var(--accent-ink);
+  border: none; border-radius: 12px;
+  font-family: inherit; font-weight: 800; letter-spacing: 0.2px;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.7), 0 4px 18px rgba(var(--accent-rgb), 0.32);
+  transition: transform 0.1s ease, box-shadow 0.15s ease, filter 0.15s ease, background-color 0.15s;
+}
+.btn:active { background-color: var(--accent); transform: scale(0.95); filter: brightness(0.92); }
+@media (hover: hover) { .btn:hover { filter: brightness(1.08); box-shadow: 0 0 0 1px var(--accent), 0 6px 24px rgba(var(--accent-rgb), 0.5); } }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* secondary (icon) buttons: mute, settings gear, drawer close */
+.footer .btn, #gearBtn, .panel .close, .btn.ghost {
+  background: var(--raised); color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+@media (hover: hover) {
+  .footer .btn:hover, #gearBtn:hover, .panel .close:hover, .btn.ghost:hover {
+    box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.7), 0 0 16px rgba(var(--accent-rgb), 0.25);
+  }
+}
+
+/* ─── HUD CHIPS & TIMER ─── */
+.chip {
+  background: rgba(var(--accent-rgb), 0.12); color: var(--accent);
+  border-radius: 999px; font-weight: 800; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.5);
+  text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.55);
+}
+@keyframes bumpUp   { 40% { transform: scale(1.35); background: var(--gold); color: #1a1400; box-shadow: 0 0 18px var(--gold); } }
+@keyframes bumpDown { 40% { transform: scale(0.85); background: var(--bad); color: #1a0505; box-shadow: 0 0 14px var(--bad); } }
+.timer { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.timer > div { background: linear-gradient(90deg, var(--accent), #fff); box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.8); }
+
+/* ─── BOARD ─── */
+.board {
+  background: linear-gradient(160deg, #182040, #10162b);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.4), 0 0 34px rgba(var(--accent-rgb), 0.16), inset 0 0 40px rgba(0, 0, 0, 0.45);
+}
+
+/* ─── OVERLAY ─── */
+.overlay {
+  background: rgba(9, 12, 26, 0.84);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border-radius: 16px; color: var(--text);
+}
+.overlay .text, .overlay .count {
+  color: #fff;
+  text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.75), 0 0 2px rgba(var(--accent-rgb), 0.9);
+}
+.overlay b, .overlay strong { color: var(--accent); }
+
+/* ─── FOOTER ─── */
+.footer a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--muted); font-weight: 700; text-decoration: none;
+  padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line);
+  transition: color 0.15s, box-shadow 0.15s;
+}
+@media (hover: hover) { .footer a:hover { color: var(--accent); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.6); } }
+.store-warn { color: var(--bad); }
+
+/* ─── SETTINGS PANEL / DRAWER ─── */
+.panel {
+  background: rgba(20, 26, 46, 0.94);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  color: var(--text);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.panel h2 { color: #fff; letter-spacing: 0.3px; }
+.panel .lab { color: var(--muted); }
+.panel .lab span + span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.panel input[type=range], .toggle input, input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+.seg button {
+  background: var(--raised); color: var(--muted);
+  border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line);
+  transition: color 0.15s, box-shadow 0.15s, background 0.15s;
+  padding: 0 2px; letter-spacing: -0.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.seg button.on {
+  background: rgba(var(--accent-rgb), 0.16); color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 14px rgba(var(--accent-rgb), 0.3);
+}
+.toggle { color: var(--text); }
+.panel .hint { color: var(--muted); opacity: 1; }
+.scrim { background: rgba(3, 6, 15, 0.62); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+
+/* short landscape phones: the one-line instruction squeezes the side column */
+body.compact .subtitle .msg { display: none; }
+body.compact .subtitle { justify-content: flex-end; }

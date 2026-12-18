@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Quality Gate</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 420px, calc(100vh - 300px)); --w: min(92vw, 420px); }
+@supports (height: 100dvh) { :root { --side: min(92vw, 420px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--w);
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+
+.scores { display: flex; gap: 8px; }
+
+.score-box {
+  border-radius: 6px;
+  padding: 4px 12px;
+  text-align: center;
+  min-width: 62px;
+}
+
+.score-box .label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); font-weight: 700; }
+
+.subtitle {
+  width: var(--w);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+
+.btn {
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+  touch-action: manipulation;
+}
+
+
+.hud { width: var(--w); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+
+.timer { flex: 1; height: 10px; border-radius: 5px; overflow: hidden; }
+.timer > div { height: 100%; transform-origin: left center; will-change: transform; }
+
+.chip {
+  font-weight: 700; font-size: 14px;
+  border-radius: 6px; padding: 2px 10px; min-width: 44px; text-align: center;
+}
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+.board {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  border-radius: 8px;
+  padding: 8px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.field { display: block; width: 100%; height: 100%; border-radius: 10px;
+  background: radial-gradient(circle at 70% 60%, rgba(var(--accent-rgb, 251, 191, 36), 0.07), transparent 65%), rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); }
+#win { stroke: var(--accent, #fbbf24); fill: rgba(var(--accent-rgb, 251, 191, 36), 0.06); transition: fill 0.1s; filter: drop-shadow(0 0 1px rgba(var(--accent-rgb, 251, 191, 36), 0.8)); }
+#win.active { fill: rgba(var(--accent-rgb, 251, 191, 36), 0.22); }
+#winLabel { fill: var(--accent, #fbbf24); }
+#items .shape { filter: drop-shadow(0 0 1.3px currentColor); }
+
+.spec {
+  position: absolute; left: 16px; right: 16px; top: 16px;
+  background: rgba(28, 36, 64, 0.92); color: var(--text, #e8ecff); border-radius: 10px; text-align: center;
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb, 251, 191, 36), 0.55), 0 0 16px rgba(var(--accent-rgb, 251, 191, 36), 0.18);
+  padding: 6px 8px; font-weight: 700; font-size: clamp(13px, 4.2vw, 18px);
+  pointer-events: none; transition: transform 0.15s;
+}
+.spec small { display: block; font-size: 10px; letter-spacing: 1px; color: var(--accent, #fbbf24); text-transform: uppercase; }
+.spec.new { background: var(--accent, #fbbf24); color: var(--accent-ink, #061018); transform: scale(1.06);
+  box-shadow: 0 0 0 1px var(--accent, #fbbf24), 0 0 24px rgba(var(--accent-rgb, 251, 191, 36), 0.6); }
+.spec.new small { color: rgba(6, 16, 24, 0.7); }
+.spec.hidden { opacity: 0; }
+
+.flash {
+  position: absolute; inset: 0; border-radius: 16px; pointer-events: none;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6%;
+  font-size: clamp(40px, 12vw, 60px); font-weight: 800; opacity: 0; z-index: 50;
+  transition: opacity 0.08s;
+}
+.flash.ok  { background: rgba(52, 211, 153, 0.22); box-shadow: inset 0 0 40px rgba(52, 211, 153, 0.6); color: #34d399; text-shadow: 0 0 20px #34d399; opacity: 1; }
+.flash.bad { background: rgba(248, 113, 113, 0.22); box-shadow: inset 0 0 40px rgba(248, 113, 113, 0.6); color: #f87171; text-shadow: 0 0 20px #f87171; opacity: 1; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  text-align: center;
+  padding: 10px;
+  overflow: hidden;
+  cursor: default;
+}
+
+.overlay.show { opacity: 1; pointer-events: auto; }
+
+.overlay .text { font-size: clamp(22px, 7vw, 36px); font-weight: 800; margin-bottom: 8px; }
+.overlay .count { font-size: clamp(56px, 20vw, 96px); font-weight: 800; }
+.overlay .how { font-size: clamp(12px, 3.5vw, 14px); line-height: 1.5; margin-bottom: 12px; }
+.overlay table { font-size: clamp(11px, 3.3vw, 14px); margin-bottom: 10px; border-collapse: collapse; }
+.overlay td { padding: 1px 8px; text-align: left; }
+.overlay td { color: var(--muted, #9aa3c7); }
+.overlay td + td { text-align: right; font-weight: 800; color: var(--text, #fff); }
+
+.reject { width: var(--w); min-height: 56px; margin-top: 10px; font-size: 18px; letter-spacing: 1px; }
+
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; font-weight: 600; text-decoration: none; padding: 12px 4px; }
+.footer .btn { padding: 0 12px; min-width: 44px; font-size: 16px; }
+.spec span { white-space: pre-line; }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
+
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel {
+  width: 230px;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button {
+  min-height: 44px; border: none; border-radius: 6px;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; }
+.panel .hint { font-size: 11px; line-height: 1.45; opacity: 0.85; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300;
+  width: min(290px, 86vw);
+  border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+           calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 251, 191, 36), 0.35);
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+@media (max-height: 440px) {
+  body:not(.wide) .panel { gap: 4px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  body:not(.wide) .panel input[type=range] { height: 28px; }
+  body:not(.wide) .panel .lab { margin-top: 0; }
+  body:not(.wide) .panel .hint { display: none; }
+}
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app {
+  display: grid;
+  grid-template-columns: var(--side) minmax(200px, 250px);
+  column-gap: 14px;
+  align-items: center;
+  align-content: center;
+}
+body.compact .board { grid-column: 1; grid-row: 1 / span 5; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .reject, body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 4px 0; }
+body.compact .reject { min-height: 72px; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+body.compact .spec { font-size: 12px; padding: 3px 6px; }
+body.compact .subtitle .msg { display: none; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it sets the look -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="flexibility">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Quality Gate</div>
+  <div class="scores">
+    <div class="score-box">
+      <div class="label">Score</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="label">Best</div>
+      <div class="value" id="best">0</div>
+    </div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg">Reject defects in the window. Let good items pass.</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <div class="timer"><div id="timerFill"></div></div>
+  <div class="chip" id="mult" title="Streak multiplier">x1</div>
+</div>
+
+<div class="board" id="board">
+  <svg class="field" id="field" viewBox="0 0 100 100" aria-label="Conveyor belt">
+    <rect x="0" y="48" width="100" height="24" fill="#1c2440"/>
+    <rect x="0" y="48" width="100" height="0.5" fill="#3b4a80"/><rect x="0" y="71.5" width="100" height="0.5" fill="#3b4a80"/>
+    <g id="beltLines" stroke="#3b4a80" stroke-width="0.6" opacity="0.8"></g>
+    <rect id="win" x="60" y="43" width="20" height="34" rx="1.5" stroke="#fbbf24" fill="none" stroke-width="1" stroke-dasharray="2 1.4"/>
+    <text id="winLabel" x="70" y="41" font-size="3.4" font-weight="700" text-anchor="middle" fill="#fbbf24">INSPECT</text>
+    <g id="items"></g>
+  </svg>
+  <div class="spec" id="spec"><small>Spec</small><span id="specText">—</span></div>
+  <div class="flash" id="flash"></div>
+  <div class="overlay" id="overlay"></div>
+</div>
+
+<button class="btn reject" id="rejectBtn" aria-label="Reject item">REJECT ✋</button>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="12" step="1" value="1" aria-label="Level">
+
+  <div class="lab"><span>Belt speed</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <div class="lab"><span>Round length</span></div>
+  <div class="seg" id="roundSeg">
+    <button data-round="30">30s</button>
+    <button data-round="45">45s</button>
+    <button data-round="60">60s</button>
+    <button data-round="90">90s</button>
+  </div>
+
+  <div class="lab"><span>Spec changes every</span></div>
+  <div class="seg seg3" id="everySeg">
+    <button data-every="8">8 items</button>
+    <button data-every="12">12 items</button>
+    <button data-every="16">16 items</button>
+  </div>
+
+  <p class="hint">Level sets where you start and applies from the next item. With auto level-up on, 4 correct decisions in a row move you up and 2 mistakes in a row move you down. Specs go from one attribute → NOT → AND / OR → two rules at once (level 8+). Higher levels also bring look-alike shapes and colours (hexagon, orange; pink and sky-blue lures from level 9), more items on the belt, a narrower window and more frequent spec changes.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'quality-gate';
+const MAX_LEVEL = 12;
+const ITEM_Y = 60, SPAWN_X = -8, WIN_C = 70;
+const SPEEDS = { slow: 0.75, normal: 1, fast: 1.3, turbo: 1.6 };
+const ROUNDS = [30, 45, 60, 90];
+const EVERY = [8, 12, 16];
+const HEX = { red: '#ef4444', blue: '#3b82f6', green: '#22c55e', yellow: '#facc15', orange: '#f97316', pink: '#f9a8d4', sky: '#7dd3fc' };
+const LABEL = { red: 'R', blue: 'B', green: 'G', yellow: 'Y', orange: 'O', pink: 'P', sky: 'S' };
+const PLURAL = { circle: 'CIRCLES', square: 'SQUARES', triangle: 'TRIANGLES', diamond: 'DIAMONDS', hexagon: 'HEXAGONS' };
+const RESERVED = 300;    // fallback px height of everything except the board (portrait)
+const QS = new URLSearchParams(location.search);
+const TESTING = QS.has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+const BEST_KEY = TESTING ? 'brain.__selftest.' + SLUG + '.best' : 'brain.' + SLUG + '.best';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+
+let phase = 'start';     // start | countdown | play | end
+let score = 0, best = 0, streak = 0, level = 1, runOK = 0, runBad = 0, peak = 1;
+let items = [], rule = null, defBag = [], spawnedInRule = 0, pendingRule = false, spawnHoldUntil = 0, lastItemKey = '';
+let stats = null, beltOffset = 0, lockUntil = 0, winL = 59, winR = 81;
+let roundMs = 60000, roundT0 = 0, lastT = 0, rafId = 0, pausedAt = 0;
+let drawerOpen = false;
+
+// ─── TIMERS (all tracked so restarts are clean) ───
+const timers = new Set();
+function later(fn, ms) {
+  const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
+  timers.add(id);
+  return id;
+}
+function clearAll() {
+  timers.forEach(clearTimeout);
+  timers.clear();
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try {
+    const k = 'brain.__probe';
+    localStorage.setItem(k, '1');
+    const ok = localStorage.getItem(k) === '1';
+    localStorage.removeItem(k);
+    return ok;
+  } catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-round never loses it
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    auto: s.auto !== false,
+    round: ROUNDS.includes(Number(s.round)) ? Number(s.round) : 60,
+    every: EVERY.includes(Number(s.every)) ? Number(s.every) : 12,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+let muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING || actx) return;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.06) {
+  if (muted || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* ignore */ }
+}
+
+// ─── PURE LOGIC ───
+function seededRng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
+function shuffle(a, r) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function multiplier(s) { return Math.min(5, 1 + Math.floor(s / 4)); }
+const POINTS = { hit: 10, cr: 3 }, PENALTY = 5;
+function classify(defect, rejected) { return defect ? (rejected ? 'hit' : 'miss') : (rejected ? 'fa' : 'cr'); }
+function applyOutcome(st, outcome, lv = 1) {
+  if (outcome === 'hit' || outcome === 'cr') {
+    const gained = (POINTS[outcome] + (outcome === 'hit' ? lv - 1 : 0)) * multiplier(st.streak);
+    return { score: st.score + gained, streak: st.streak + 1, gained };
+  }
+  return { score: Math.max(0, st.score - PENALTY), streak: 0, gained: -Math.min(st.score, PENALTY) };
+}
+// 4 correct in a row → level up; 2 mistakes in a row → level down (only when auto is on)
+function adapt(st, correct, auto) {
+  if (!auto) return { level: st.level, runOK: 0, runBad: 0, change: 0 };
+  if (correct) {
+    const run = st.runOK + 1;
+    if (run >= 4 && st.level < MAX_LEVEL) return { level: st.level + 1, runOK: 0, runBad: 0, change: 1 };
+    return { level: st.level, runOK: run >= 4 ? 0 : run, runBad: 0, change: 0 };
+  }
+  const bad = st.runBad + 1;
+  if (bad >= 2 && st.level > 1) return { level: st.level - 1, runOK: 0, runBad: 0, change: -1 };
+  return { level: st.level, runOK: 0, runBad: bad >= 2 ? 0 : bad, change: 0 };
+}
+
+// ─── LEVEL EFFECTS ───
+function speedFor(lv, sec, spd = 1) { return Math.min(40 * spd, (12 + (lv - 1) * 1.5 + sec * 0.12) * spd); }   // units/s
+function windowFor(lv) { return Math.max(12, 22 - (lv - 1) * 0.9); }              // inspection window width
+function gapFor(lv) { return Math.max(windowFor(lv) + 8, 32 - (lv - 1) * 1.2); }   // spacing → items on belt
+function perRuleFor(lv, every = 12) { return Math.max(5, every - Math.floor((lv - 1) / 3) * 2); }
+function shapesFor(lv) { return lv >= 5 ? ['circle', 'square', 'triangle', 'diamond', 'hexagon'] : ['circle', 'square', 'triangle', 'diamond']; }
+function ruleColorsFor(lv) { return lv >= 5 ? ['red', 'blue', 'green', 'yellow', 'orange'] : ['red', 'blue', 'green', 'yellow']; }
+function itemColorsFor(lv) { return lv >= 9 ? ruleColorsFor(lv).concat(['pink', 'sky']) : ruleColorsFor(lv); }   // + near-miss lures
+const TIERS = [
+  ['color', 'shape', 'mark'],                 // single attribute
+  ['notShape', 'notColor'],                   // negation
+  ['shapeColor', 'or', 'markAnd'],            // compound AND / OR
+  ['dual', 'shapeNotColor'],                  // two-rule specs
+];
+function tierFor(lv) { return lv <= 2 ? 0 : lv <= 4 ? 1 : lv <= 7 ? 2 : 3; }
+function kindsFor(lv) { const t = tierFor(lv); return t === 0 ? TIERS[0] : TIERS[t].concat(TIERS[t - 1]); }
+
+const sing = s => PLURAL[s] || s.toUpperCase();
+function makeRule(kind, r, lv) {
+  const s = pick(shapesFor(lv), r), c = pick(ruleColorsFor(lv), r);
+  switch (kind) {
+    case 'color':         return { kind, c, text: `Reject: ${c.toUpperCase()} items` };
+    case 'shape':         return { kind, s, text: `Reject: ${sing(s)}` };
+    case 'notShape':      return { kind, s, text: `Reject: anything NOT a ${s}` };
+    case 'notColor':      return { kind, c, text: `Reject: anything NOT ${c.toUpperCase()}` };
+    case 'shapeColor':    return { kind, s, c, text: `Reject: ${s.toUpperCase()} and ${c.toUpperCase()}` };
+    case 'or':            return { kind, s, c, text: `Reject: ${sing(s)} or ${c.toUpperCase()} items` };
+    case 'markAnd':       return { kind, c, text: `Reject: ${c.toUpperCase()} items with a mark` };
+    case 'shapeNotColor': return { kind, s, c, text: `Reject: ${sing(s)} that are NOT ${c.toUpperCase()}` };
+    case 'dual': {
+      const a = makeRule(pick(['color', 'shape', 'mark'], r), r, lv);
+      let b = makeRule(pick(['color', 'shape', 'mark', 'notShape'].filter(k => k !== a.kind), r), r, lv);
+      return { kind, a, b, text: `${a.text}\n+ ${b.text.replace('Reject: ', 'also: ')}` };
+    }
+    default:              return { kind: 'mark', text: 'Reject: items with a mark' };
+  }
+}
+// Never the same kind (or the same text) twice in a row
+function nextRule(prev, r, lv) {
+  const kinds = kindsFor(lv).filter(k => !prev || k !== prev.kind);
+  let x, tries = 0;
+  do { x = makeRule(pick(kinds, r), r, lv); } while (prev && x.text === prev.text && tries++ < 20);
+  return x;
+}
+function isDefect(rl, it) {
+  switch (rl.kind) {
+    case 'color':         return it.color === rl.c;
+    case 'shape':         return it.shape === rl.s;
+    case 'notShape':      return it.shape !== rl.s;
+    case 'notColor':      return it.color !== rl.c;
+    case 'shapeColor':    return it.shape === rl.s && it.color === rl.c;
+    case 'or':            return it.shape === rl.s || it.color === rl.c;
+    case 'markAnd':       return !!it.mark && it.color === rl.c;
+    case 'shapeNotColor': return it.shape === rl.s && it.color !== rl.c;
+    case 'dual':          return isDefect(rl.a, it) || isDefect(rl.b, it);
+    case 'mark':          return !!it.mark;
+  }
+  return false;
+}
+const itemKey = it => it.shape + it.color + (it.mark ? 'm' : '');
+function genItem(rl, defect, r, lv = 1, avoid = '') {
+  const sh = shapesFor(lv), co = itemColorsFor(lv);
+  for (let i = 0; i < 400; i++) {
+    const it = { shape: pick(sh, r), color: pick(co, r), mark: r() < 0.25 };
+    if (isDefect(rl, it) === defect && itemKey(it) !== avoid) return it;
+  }
+  for (const shape of sh) for (const color of co) for (const mark of [false, true]) {
+    const it = { shape, color, mark };
+    if (isDefect(rl, it) === defect && itemKey(it) !== avoid) return it;
+  }
+  return { shape: 'circle', color: 'red', mark: false };
+}
+function nextDefect(bag, r) {   // exactly 3 defects in every 10 items
+  if (!bag.length) bag.push(...shuffle([true, true, true, false, false, false, false, false, false, false], r));
+  return bag.pop();
+}
+function inWindowAt(x, l, rr) { return x >= l && x <= rr; }
+function newStats() { return { hits: 0, misses: 0, fas: 0, crs: 0, hitRTs: [] }; }
+function summarize(s) {
+  const n = s.hits + s.misses + s.fas + s.crs;
+  return { n, acc: n ? Math.round(100 * (s.hits + s.crs) / n) : 0,
+    rt: s.hitRTs.length ? Math.round(s.hitRTs.reduce((a, b) => a + b, 0) / s.hitRTs.length) : 0 };
+}
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact) {
+  const s = compact ? Math.min(420, vh - 28, vw - 300) : Math.min(420, vw * 0.92, vh - reserved);
+  return Math.max(100, Math.floor(s));
+}
+
+// ─── DOM ───
+const appEl = document.getElementById('app');
+const boardEl = document.getElementById('board');
+const itemsEl = document.getElementById('items');
+const beltEl = document.getElementById('beltLines');
+const winEl = document.getElementById('win');
+const winLabel = document.getElementById('winLabel');
+const specEl = document.getElementById('spec');
+const specText = document.getElementById('specText');
+const flashEl = document.getElementById('flash');
+const overlayEl = document.getElementById('overlay');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const multEl = document.getElementById('mult');
+const lvlEl = document.getElementById('lvl');
+const timerEl = document.getElementById('timerFill');
+const muteBtn = document.getElementById('muteBtn');
+const newGameBtn = document.getElementById('newGameBtn');
+const rejectBtn = document.getElementById('rejectBtn');
+const gearBtn = document.getElementById('gearBtn');
+const panelEl = document.getElementById('panel');
+const panelClose = document.getElementById('panelClose');
+const scrimEl = document.getElementById('scrim');
+const lvlIn = document.getElementById('lvlIn');
+const lvlVal = document.getElementById('lvlVal');
+const autoIn = document.getElementById('autoIn');
+const speedSeg = document.getElementById('speedSeg');
+const roundSeg = document.getElementById('roundSeg');
+const everySeg = document.getElementById('everySeg');
+const storeWarn = document.getElementById('storeWarn');
+
+beltEl.innerHTML = Array.from({ length: 16 }, (_, i) => `<line x1="${i * 8 - 8}" y1="49" x2="${i * 8 - 8}" y2="71"/>`).join('');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', isWide(vw, vh));
+  if (isWide(vw, vh) && drawerOpen) closeDrawer();
+  // measured fresh every time: height of everything but the board, plus body padding
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  document.documentElement.style.setProperty('--side', computeSide(vw, vh, reserved, compact) + 'px');
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+// SVG with a fixed viewBox: rescales crisply at any size / pixel ratio, no cached measurements.
+function itemSVG(it) {
+  const f = HEX[it.color];
+  const body = {
+    circle: `<circle class="shape" r="6" fill="${f}" color="${f}"/>`,
+    square: `<rect class="shape" x="-5.5" y="-5.5" width="11" height="11" rx="1" fill="${f}" color="${f}"/>`,
+    triangle: `<path class="shape" d="M0,-6.5 L6.8,5.5 L-6.8,5.5 Z" fill="${f}" color="${f}"/>`,
+    diamond: `<path class="shape" d="M0,-7 L7,0 L0,7 L-7,0 Z" fill="${f}" color="${f}"/>`,
+    hexagon: `<path class="shape" d="M-3.2,-5.6 L3.2,-5.6 L6.4,0 L3.2,5.6 L-3.2,5.6 L-6.4,0 Z" fill="${f}" color="${f}"/>`,
+  }[it.shape];
+  const dark = it.color === 'yellow' || it.color === 'pink' || it.color === 'sky' || it.color === 'green';
+  const label = `<text y="${it.shape === 'triangle' ? 3.6 : 1.6}" text-anchor="middle" font-size="4.4" font-weight="700" ` +
+    `fill="${dark ? '#0b0f1e' : '#fff'}">${LABEL[it.color]}</text>`;
+  const mark = it.mark ? '<circle cx="5.2" cy="-5.2" r="2.3" fill="#0b0f1e" stroke="#fff" stroke-width="0.8"/>' : '';
+  return body + label + mark;
+}
+function addItemNode(it) {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.innerHTML = itemSVG(it);
+  itemsEl.appendChild(g);
+  it.node = g;
+  placeItem(it);
+}
+function placeItem(it) {
+  it.node.setAttribute('transform', `translate(${it.x.toFixed(2)} ${(ITEM_Y + it.drop).toFixed(2)})`);
+  if (it.drop) it.node.setAttribute('opacity', Math.max(0, 1 - it.drop / 20).toFixed(2));
+}
+function clearItems() { items = []; itemsEl.innerHTML = ''; winEl.classList.remove('active'); }
+function setWindow(lv) {
+  const w = windowFor(lv);
+  winL = WIN_C - w / 2; winR = WIN_C + w / 2;
+  winEl.setAttribute('x', winL.toFixed(2)); winEl.setAttribute('width', w.toFixed(2));
+  winLabel.setAttribute('x', WIN_C);
+}
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  bestEl.textContent = Math.max(best, score);
+  multEl.textContent = 'x' + multiplier(streak);
+  lvlEl.textContent = 'Lv ' + level;
+}
+function bumpLevel(change) {
+  lvlEl.classList.remove('bump-up', 'bump-down');
+  void lvlEl.offsetWidth;                        // restart the CSS animation
+  lvlEl.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+  if (change > 0) beep(990, 0.12, 'square', 0.04); else beep(240, 0.12, 'triangle');
+}
+function setTimer(frac) { timerEl.style.transform = `scaleX(${Math.max(0, Math.min(1, frac))})`; }
+function showSpec(isNew) {
+  specText.textContent = rule ? rule.text : '—';
+  specEl.firstChild.textContent = isNew ? 'New spec!' : 'Spec';
+  specEl.classList.toggle('new', !!isNew);
+  if (isNew) later(() => { specEl.classList.remove('new'); specEl.firstChild.textContent = 'Spec'; }, 900);
+}
+
+function showOverlay(html) { overlayEl.innerHTML = html; overlayEl.className = 'overlay show'; }
+function hideOverlay() { overlayEl.className = 'overlay'; }
+
+function flash(ok, glyph) {
+  flashEl.textContent = glyph || (ok ? '✓' : '✗');
+  flashEl.className = 'flash ' + (ok ? 'ok' : 'bad');
+  later(() => { flashEl.className = 'flash'; }, 200);
+}
+
+function startScreenHTML() {
+  return `<div class="text">Quality Gate</div>
+    <div class="how">Items ride the belt through the INSPECT window.<br>
+    Reject an item that breaks the spec while it is in the window.<br>
+    Space, tap the board, or REJECT. Good items: do nothing.<br>
+    ⚙ Settings: level, speed, round, spec changes.</div>
+    <button class="btn" data-act="start">Start · Level ${settings.start}</button>`;
+}
+function endScreenHTML(s) {
+  return `<div class="text">Shift over!</div>
+    <table>
+      <tr><td>Score</td><td>${score}</td></tr>
+      <tr><td>Best</td><td>${best}</td></tr>
+      <tr><td>Highest level</td><td>${peak}</td></tr>
+      <tr><td>Caught · Missed</td><td>${stats.hits} · ${stats.misses}</td></tr>
+      <tr><td>False rejects</td><td>${stats.fas}</td></tr>
+      <tr><td>Accuracy</td><td>${s.acc}% (${s.n})</td></tr>
+      <tr><td>Avg reject time</td><td>${s.rt} ms</td></tr>
+    </table>
+    <button class="btn" data-act="start">Play Again</button>`;
+}
+
+// ─── GAME FLOW ───
+function resetGame() {
+  clearAll();
+  score = 0; streak = 0; runOK = 0; runBad = 0; pausedAt = 0; lockUntil = 0;
+  level = settings.start; peak = level;
+  defBag = []; spawnedInRule = 0; pendingRule = false; spawnHoldUntil = 0; beltOffset = 0; lastItemKey = '';
+  stats = newStats();
+  rule = nextRule(null, Math.random, level);
+  best = readBest();
+  clearItems();
+  setWindow(level);
+  showSpec(false);
+  flashEl.className = 'flash';
+  setTimer(1);
+  updateHUD();
+}
+
+function showStart() { resetGame(); phase = 'start'; specEl.classList.add('hidden'); showOverlay(startScreenHTML()); }
+
+function startCountdown() {
+  ensureAudio();
+  closeDrawer();
+  resetGame();
+  phase = 'countdown';
+  specEl.classList.remove('hidden');   // show the spec during the countdown
+  let n = 3;
+  const step = () => {
+    if (n === 0) { hideOverlay(); beginRound(); return; }
+    showOverlay(`<div class="count">${n}</div>`);
+    beep(520, 0.08);
+    n--;
+    later(step, 700);
+  };
+  step();
+}
+
+function beginRound() {
+  phase = 'play';
+  roundMs = settings.round * 1000;
+  roundT0 = lastT = performance.now();
+  beep(880, 0.12);
+  rafId = requestAnimationFrame(tick);
+  if (document.hidden || drawerOpen) pauseRound();
+}
+
+function decide(it, rejected, now) {
+  it.decided = true;
+  const outcome = classify(it.defect, rejected);
+  if (outcome === 'hit') { stats.hits++; stats.hitRTs.push(now - it.enterT); }
+  else if (outcome === 'miss') stats.misses++;
+  else if (outcome === 'fa') stats.fas++;
+  else stats.crs++;
+  const s = applyOutcome({ score, streak }, outcome, level);
+  score = s.score; streak = s.streak;
+  if (score > best) commitBest();
+  const correct = outcome === 'hit' || outcome === 'cr';
+  const a = adapt({ level, runOK, runBad }, correct, settings.auto);
+  level = a.level; runOK = a.runOK; runBad = a.runBad;
+  peak = Math.max(peak, level);
+  if (a.change) { setWindow(level); bumpLevel(a.change); }
+  updateHUD();
+  if (outcome !== 'cr') flash(correct, outcome === 'miss' ? '✗ missed' : null);   // quiet on routine passes
+  if (outcome === 'hit') beep(700 + multiplier(streak) * 60, 0.08);
+  else if (outcome === 'cr') beep(520, 0.04, 'sine', 0.03);
+  else beep(180, 0.15, 'triangle');
+  return outcome;
+}
+
+function reject() {
+  const now = performance.now();
+  if (phase !== 'play' || pausedAt || drawerOpen || now < lockUntil) return null;
+  const it = items.find(i => !i.decided && inWindowAt(i.x, winL, winR));
+  if (!it) return null;
+  lockUntil = now + 160;
+  return decide(it, true, now);
+}
+
+function spawn(r) {
+  const it = Object.assign(genItem(rule, nextDefect(defBag, r), r, level, lastItemKey), { x: SPAWN_X, drop: 0, decided: false, enterT: 0 });
+  it.defect = isDefect(rule, it);
+  lastItemKey = itemKey(it);
+  items.push(it);
+  addItemNode(it);
+  spawnedInRule++;
+  if (spawnedInRule >= perRuleFor(level, settings.every)) pendingRule = true;
+}
+
+// One simulation step (also used by the self-test)
+function step(dt, now, r) {
+  const v = speedFor(level, (now - roundT0) / 1000, SPEEDS[settings.speed]);
+  beltOffset = (beltOffset + v * dt) % 8;
+  beltEl.setAttribute('transform', `translate(${beltOffset.toFixed(2)} 0)`);
+  let active = false;
+  for (const it of items) {
+    if (it.decided && it.drop) { it.drop += 70 * dt; placeItem(it); continue; }
+    it.x += v * dt;
+    if (it.decided && !it.drop && !it.passed) it.drop = 0.01;      // rejected: drop off the belt
+    if (!it.enterT && it.x >= winL) it.enterT = now;
+    if (!it.decided && it.x > winR) { it.passed = true; decide(it, false, now); }
+    if (!it.decided && inWindowAt(it.x, winL, winR)) active = true;
+    placeItem(it);
+  }
+  winEl.classList.toggle('active', active);
+  for (const it of items) if (it.x > 110 || it.drop > 20) it.node.remove();
+  items = items.filter(it => it.x <= 110 && it.drop <= 20);
+  // spawning and spec changes (stop feeding until the belt is empty, then switch spec)
+  if (pendingRule) {
+    if (!items.length) {
+      rule = nextRule(rule, r, level); spawnedInRule = 0; pendingRule = false; spawnHoldUntil = now + 900;
+      showSpec(true); beep(660, 0.08); later(() => beep(990, 0.1), 110);
+    }
+  } else if (now >= spawnHoldUntil) {
+    const last = items[items.length - 1];
+    if (!last || last.x >= SPAWN_X + gapFor(level)) spawn(r);
+  }
+}
+
+function tick(now) {
+  rafId = 0;
+  if (phase !== 'play' || pausedAt) return;
+  const left = roundMs - (now - roundT0);
+  setTimer(left / roundMs);
+  if (left <= 0) { endGame(); return; }
+  step(Math.min(0.05, Math.max(0, (now - lastT) / 1000)), now, Math.random);
+  lastT = now;
+  rafId = requestAnimationFrame(tick);
+}
+
+// Pause the round clock while the tab is hidden or the settings drawer covers the board.
+function pauseRound() {
+  if (pausedAt || phase !== 'play') return;
+  pausedAt = performance.now();
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+function resumeRound() {
+  if (!pausedAt || document.hidden || drawerOpen) return;
+  const now = performance.now(), d = now - pausedAt;
+  roundT0 += d; spawnHoldUntil += d;
+  items.forEach(it => { if (it.enterT) it.enterT += d; });
+  lastT = now;
+  pausedAt = 0;
+  if (phase === 'play') rafId = requestAnimationFrame(tick);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pauseRound(); commitBest(); } else resumeRound();
+});
+window.addEventListener('pagehide', commitBest);
+
+function endGame() {
+  clearAll();
+  phase = 'end';
+  clearItems();
+  flashEl.className = 'flash';
+  setTimer(0);
+  commitBest();
+  updateHUD();
+  beep(440, 0.25, 'triangle');
+  specEl.classList.add('hidden');
+  showOverlay(endScreenHTML(summarize(stats)));
+}
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.start;
+  lvlVal.textContent = settings.start;
+  autoIn.checked = settings.auto;
+  const mark = (seg, attr, val) => seg.querySelectorAll('button').forEach(b => {
+    const on = String(b.dataset[attr]) === String(val);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  mark(speedSeg, 'speed', settings.speed);
+  mark(roundSeg, 'round', settings.round);
+  mark(everySeg, 'every', settings.every);
+}
+function openDrawer() {
+  drawerOpen = true;
+  panelEl.classList.add('open'); scrimEl.classList.add('show');
+  pauseRound();
+}
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false;
+  panelEl.classList.remove('open'); scrimEl.classList.remove('show');
+  resumeRound();
+}
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  level = settings.start; runOK = 0; runBad = 0; peak = Math.max(peak, level);   // from the next item
+  setWindow(level);
+  if (phase === 'start') { rule = nextRule(null, Math.random, level); showSpec(false); showOverlay(startScreenHTML()); }
+  updateHUD();
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; runOK = 0; runBad = 0; saveSettings(); });
+function segClick(seg, fn) {
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    fn(b); saveSettings(); renderPanel(); b.blur();
+  });
+}
+segClick(speedSeg, b => { settings.speed = b.dataset.speed; });
+segClick(roundSeg, b => { settings.round = Number(b.dataset.round); });
+segClick(everySeg, b => { settings.every = Number(b.dataset.every); });
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT: KEYBOARD ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;          // let the slider/checkbox use the keys
+  if (drawerOpen) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (phase === 'start' || phase === 'end') startCountdown();
+    else if (e.key === ' ' && !e.repeat) reject();
+  }
+});
+
+// ─── INPUT: POINTER (tap the item / board, or the big button) ───
+boardEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('.overlay.show')) return;
+  e.preventDefault();
+  reject();
+});
+rejectBtn.addEventListener('pointerdown', e => { e.preventDefault(); reject(); });
+
+// ─── BUTTONS ───
+overlayEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="start"]');
+  if (b && (phase === 'start' || phase === 'end')) { b.blur(); startCountdown(); }
+});
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); startCountdown(); });
+
+function renderMute() {
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+}
+muteBtn.addEventListener('click', () => {
+  muted = !muted; save('brain.muted', muted ? '1' : '0');
+  renderMute(); muteBtn.blur();
+  if (!muted) { ensureAudio(); beep(660, 0.06); }
+});
+
+// ─── SELF TEST ───
+function runSelfTest() {
+  const checks = [];
+  const ok = (name, cond) => checks.push([name, !!cond]);
+  const r = seededRng(9001);
+
+  // item + rule generation: 600 items, 50 per level, rules changing as in play
+  const gen = [];
+  for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+    const bag = []; let rl = nextRule(null, r, lv), prevRule = null, prevKey = '';
+    for (let i = 0; i < 50; i++) {
+      if (i && i % perRuleFor(lv) === 0) { prevRule = rl; rl = nextRule(rl, r, lv); }
+      const d = nextDefect(bag, r), it = genItem(rl, d, r, lv, prevKey);
+      gen.push({ lv, d, it, rl, prevRule: i % perRuleFor(lv) === 0 ? prevRule : null, prevKey });
+      prevKey = itemKey(it);
+    }
+  }
+  const band = (a, b) => gen.filter(g => g.lv >= a && g.lv <= b);
+  ok('balance: exactly 30% defects', gen.filter(g => g.d).length === 180);
+  ok('generated items match defect flag', gen.every(g => isDefect(g.rl, g.it) === g.d));
+  ok('items use the level\'s shapes/colours', gen.every(g => shapesFor(g.lv).includes(g.it.shape) && itemColorsFor(g.lv).includes(g.it.color)));
+  ok('never the same item twice in a row', gen.every(g => itemKey(g.it) !== g.prevKey));
+  ok('never the same rule twice in a row', gen.every(g => !g.prevRule || (g.prevRule.kind !== g.rl.kind && g.prevRule.text !== g.rl.text)));
+  ok('levels 1-2: single-attribute specs only', band(1, 2).every(g => TIERS[0].includes(g.rl.kind)));
+  ok('levels 3-4: negation specs', band(3, 4).every(g => kindsFor(3).includes(g.rl.kind)) && kindsFor(3).includes('notColor'));
+  ok('levels 5-7: AND / OR specs', band(5, 7).every(g => kindsFor(5).includes(g.rl.kind)) && kindsFor(5).includes('or'));
+  ok('level 8+: two-rule specs appear', kindsFor(8).includes('dual') && [0, 1, 2, 3, 4, 5, 6, 7].some(s => nextRule({ kind: 'shapeNotColor', text: '' }, seededRng(s), 9).kind === 'dual'));
+  ok('look-alikes from 5, lures from 9', band(1, 4).every(g => g.it.shape !== 'hexagon' && g.it.color !== 'orange') && band(1, 8).every(g => !['pink', 'sky'].includes(g.it.color)) && band(9, 12).some(g => ['pink', 'sky'].includes(g.it.color)));
+  ok('every rule kind can yield defect and pass', TIERS.flat().every(k => [0, 1, 2, 3, 4, 5].every(s => {
+    const x = makeRule(k, seededRng(s), 10); return isDefect(x, genItem(x, true, r, 10)) && !isDefect(x, genItem(x, false, r, 10)); })));
+  ok('rule checks', isDefect({ kind: 'color', c: 'red' }, { color: 'red', shape: 'square' }) &&
+    !isDefect({ kind: 'notShape', s: 'circle' }, { shape: 'circle' }) && isDefect({ kind: 'notColor', c: 'blue' }, { color: 'sky' }) &&
+    isDefect({ kind: 'shapeColor', s: 'square', c: 'blue' }, { shape: 'square', color: 'blue' }) &&
+    !isDefect({ kind: 'shapeColor', s: 'square', c: 'blue' }, { shape: 'square', color: 'red' }) &&
+    isDefect({ kind: 'or', s: 'circle', c: 'red' }, { shape: 'square', color: 'red' }) &&
+    !isDefect({ kind: 'markAnd', c: 'red' }, { color: 'red', mark: false }) &&
+    isDefect({ kind: 'dual', a: { kind: 'mark' }, b: { kind: 'shape', s: 'diamond' } }, { shape: 'diamond', mark: false }) &&
+    !isDefect({ kind: 'color', c: 'red' }, { color: 'pink' }));
+  ok('window narrows with level', windowFor(12) < windowFor(1) && windowFor(12) >= 12);
+  ok('more items on belt at higher levels, one in window', gapFor(12) < gapFor(1) && [...Array(12)].every((_, i) => gapFor(i + 1) > windowFor(i + 1)));
+  ok('spec changes more often with level', perRuleFor(10, 12) < perRuleFor(1, 12) && perRuleFor(12, 8) >= 5 && perRuleFor(1, 16) === 16);
+  ok('belt speeds up with time, level and setting', speedFor(1, 30) > speedFor(1, 0) && speedFor(6, 0) > speedFor(1, 0) && speedFor(3, 0, SPEEDS.turbo) > speedFor(3, 0) && speedFor(12, 300) === 40);
+
+  // outcomes, scoring, levels
+  ok('classify 4 outcomes', classify(true, true) === 'hit' && classify(true, false) === 'miss' && classify(false, true) === 'fa' && classify(false, false) === 'cr');
+  ok('multiplier steps', multiplier(0) === 1 && multiplier(3) === 1 && multiplier(4) === 2 && multiplier(16) === 5 && multiplier(40) === 5);
+  let st = applyOutcome({ score: 0, streak: 0 }, 'hit'); st = applyOutcome(st, 'cr');
+  ok('hit 10, pass 3 (level 1)', st.score === 13 && st.streak === 2);
+  ok('hit at streak 4 = 20; level adds to hits', applyOutcome({ score: 100, streak: 4 }, 'hit').score === 120 && applyOutcome({ score: 0, streak: 0 }, 'hit', 5).score === 14);
+  st = applyOutcome({ score: 3, streak: 9 }, 'fa');
+  ok('false reject: penalty floored, streak reset', st.score === 0 && st.streak === 0);
+  ok('miss: penalty 5', applyOutcome({ score: 50, streak: 2 }, 'miss').score === 45);
+  let ad = { level: 2, runOK: 0, runBad: 0 };
+  for (let i = 0; i < 4; i++) ad = adapt(ad, true, true);
+  ok('4 correct in a row → level up', ad.level === 3 && ad.change === 1);
+  ad = adapt(ad, false, true);
+  ok('1 mistake → no level change', ad.level === 3 && ad.runBad === 1);
+  ad = adapt(ad, false, true);
+  ok('2 mistakes in a row → level down', ad.level === 2 && ad.change === -1);
+  ok('level capped 1..12', adapt({ level: 12, runOK: 3, runBad: 0 }, true, true).level === 12 && adapt({ level: 1, runOK: 0, runBad: 1 }, false, true).level === 1);
+  ok('auto off → level fixed', adapt({ level: 5, runOK: 3, runBad: 0 }, true, false).level === 5 && adapt({ level: 5, runOK: 0, runBad: 1 }, false, false).level === 5);
+  ok('window bounds', inWindowAt(60, 60, 80) && inWindowAt(80, 60, 80) && !inWindowAt(59.9, 60, 80) && !inWindowAt(80.1, 60, 80));
+  const sm = summarize({ hits: 3, misses: 1, fas: 1, crs: 5, hitRTs: [300, 400, 500] });
+  ok('summary', sm.n === 10 && sm.acc === 80 && sm.rt === 400);
+
+  // settings
+  const s1 = sanitizeSettings({ start: 13, speed: 'warp', auto: 'yes', round: 7, every: 5 });
+  ok('settings sanitised', s1.start === 1 && s1.speed === 'normal' && s1.auto === true && s1.round === 60 && s1.every === 12);
+  const s2 = sanitizeSettings({ start: 9, speed: 'fast', auto: false, round: 30, every: 8 });
+  ok('settings kept when valid', s2.start === 9 && s2.speed === 'fast' && s2.auto === false && s2.round === 30 && s2.every === 8);
+  ok('settings from junk input', sanitizeSettings(null).every === 12 && sanitizeSettings(42).round === 60);
+
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), s = computeSide(vw, vh, RESERVED, c);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh); };
+  ok('board fits 360x640 phone (drawer panel)', fits(360, 640) && !isWide(360, 640));
+  ok('board fits 640x360 landscape (compact)', fits(640, 360) && isCompact(640, 360) && !isWide(640, 360));
+  ok('768x1024 tablet gets side panel', fits(768, 1024) && isWide(768, 1024));
+  ok('board fits 1440x900 desktop (side panel)', fits(1440, 900) && computeSide(1440, 900, RESERVED, false) === 420 && isWide(1440, 900));
+
+  // simulated inputs through the real handlers
+  resetGame();
+  const mid = (winL + winR) / 2;
+  const put = (defect, x) => { const it = { shape: 'circle', color: 'red', mark: false, x, drop: 0, decided: false, enterT: performance.now() - 300, defect }; items.push(it); addItemNode(it); return it; };
+  phase = 'play'; roundT0 = performance.now();
+  put(true, mid);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  ok('Space on defect in window = hit', stats.hits === 1 && score === 10 && streak === 1);
+  clearItems(); put(false, mid);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  ok('input locked right after a reject', stats.fas === 0);
+  lockUntil = 0;
+  boardEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+  ok('tap on good item = false reject', stats.fas === 1 && streak === 0 && score === 5);
+  clearItems(); lockUntil = 0; put(true, winL - 15);
+  rejectBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+  ok('reject outside window ignored', stats.fas === 1 && stats.hits === 1);
+  clearItems(); lockUntil = 0; put(true, mid);
+  openDrawer();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  ok('drawer open pauses round and blocks input', pausedAt > 0 && stats.hits === 1);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  ok('Escape closes drawer and resumes', !drawerOpen && pausedAt === 0);
+  clearAll();
+  clearItems(); pendingRule = true;          // stop spawning for these steps
+  put(true, winR - 1); put(false, winL - 11);
+  const t = performance.now();
+  for (let i = 0; i < 80; i++) step(0.05, t + i * 50, r);
+  ok('unrejected defect = miss, good item = pass', stats.misses === 1 && stats.crs === 1);
+  clearItems(); pendingRule = false; spawnedInRule = 0; spawnHoldUntil = 0; level = 1; setWindow(1); settings.auto = false;
+  const firstRule = rule; let maxInWin = 0, switchedEmpty = true, lastRule = rule, switches = 0;
+  for (let i = 0; i < 2400; i++) {
+    step(0.05, t + i * 50, r);
+    maxInWin = Math.max(maxInWin, items.filter(it => !it.decided && inWindowAt(it.x, winL, winR)).length);
+    if (rule !== lastRule) { switches++; if (items.length > 1) switchedEmpty = false; lastRule = rule; }
+  }
+  ok('spec changes after the set number of items', rule !== firstRule && switches >= 2 && spawnedInRule <= perRuleFor(1, settings.every));
+  ok('spec switches only on empty belt', switchedEmpty);
+  ok('never two items in window at once', maxInWin <= 1);
+  phase = 'countdown'; const h = stats.hits; put(true, mid); lockUntil = 0;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  ok('input ignored during countdown', stats.hits === h);
+  clearAll(); settings = sanitizeSettings({}); renderPanel();
+
+  // settings controls drive the game
+  phase = 'start';
+  lvlIn.value = '9'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+  ok('level slider sets live level, HUD and window', level === 9 && lvlEl.textContent === 'Lv 9' && settings.start === 9 && Math.abs((winR - winL) - windowFor(9)) < 0.01);
+  lvlIn.value = '1'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+  speedSeg.querySelector('[data-speed="turbo"]').click();
+  everySeg.querySelector('[data-every="8"]').click();
+  roundSeg.querySelector('[data-round="30"]').click();
+  ok('speed / spec / round buttons update settings', settings.speed === 'turbo' && settings.every === 8 && settings.round === 30 && everySeg.querySelector('.on').dataset.every === '8');
+  autoIn.checked = false; autoIn.dispatchEvent(new Event('change', { bubbles: true }));
+  ok('auto toggle updates setting', settings.auto === false);
+  settings = sanitizeSettings({}); renderPanel();
+
+  // best score is written the moment it is beaten (not only at round end)
+  const canStore = storageWorks();
+  save(BEST_KEY, 0);
+  resetGame();
+  phase = 'play'; roundT0 = performance.now(); put(true, (winL + winR) / 2);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  ok('new best saved immediately mid-round', !canStore || (readBest() === score && score > 0));
+  clearAll();
+  resetGame();
+  ok('best survives New Game', !canStore || best === 10);
+  try { localStorage.removeItem(BEST_KEY); } catch (e) { /* blocked */ }
+
+  showStart();
+  ok('no audio / timer started', actx === null && rafId === 0 && timers.size === 0);
+
+  const pass = checks.filter(c => c[1]).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${checks.length}\n` + checks.map(([n, c]) => (c ? 'ok   ' : 'FAIL ') + n).join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (QS.has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>

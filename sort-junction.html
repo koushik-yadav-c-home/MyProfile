@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Sort Junction</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 480px, calc(100vh - 300px)); --w: min(92vw, 480px); }
+@supports (height: 100dvh) { :root { --side: min(92vw, 480px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header { display: flex; align-items: center; justify-content: space-between; width: var(--w); margin-bottom: 10px; gap: 8px; }
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+.scores { display: flex; gap: 8px; }
+.score-box { padding: 4px 12px; text-align: center; min-width: 62px; }
+.score-box .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 8px 16px; min-height: 44px; font-size: 14px;
+  cursor: pointer; touch-action: manipulation;
+}
+
+.hud { width: var(--w); display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  font-size: clamp(12px, 3.5vw, 14px); font-weight: 700; min-height: 24px; }
+.chip { font-size: 14px; padding: 2px 10px; min-width: 44px; text-align: center; }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+.board { position: relative; width: var(--side); height: var(--side); touch-action: none; }
+@keyframes pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+.ring { position: absolute; inset: -5px; border: 5px solid var(--good, #34d399); border-radius: 21px;
+  box-shadow: 0 0 22px rgba(var(--good-rgb, 52, 211, 153), 0.6), inset 0 0 22px rgba(var(--good-rgb, 52, 211, 153), 0.35); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.ring.bad { border-color: var(--bad, #f87171);
+  box-shadow: 0 0 22px rgba(var(--bad-rgb, 248, 113, 113), 0.6), inset 0 0 22px rgba(var(--bad-rgb, 248, 113, 113), 0.35); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.ring.show { opacity: 1; }
+.mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--side) * 0.26);
+  font-weight: 800; pointer-events: none; opacity: 0; z-index: 50; text-shadow: 0 0 28px currentColor, 0 0 6px currentColor; }
+.mark.show { animation: markfade 0.8s ease forwards; }
+@keyframes markfade { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 0.95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }
+
+.overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 10px; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s; overflow: hidden;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay .text { font-size: clamp(18px, calc(var(--side) * 0.085), 36px); font-weight: 900; margin-bottom: 8px; }
+.overlay .body { font-size: clamp(10px, calc(var(--side) * 0.036), 15px); line-height: 1.45; margin-bottom: 12px; }
+.overlay .body b { font-weight: 800; }
+
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; }
+.footer .btn { padding: 0 12px; min-width: 44px; font-size: 16px; }
+
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel { width: 230px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.panel > * { flex-shrink: 0; }
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button { min-height: 44px; border: none;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; }
+.panel .hint { font-size: 11px; line-height: 1.45; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300; width: min(290px, 86vw); border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 163, 230, 53), 0.35); transform: translateX(105%); transition: transform 0.22s ease; overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app { display: grid; grid-template-columns: var(--side) minmax(200px, 250px); column-gap: 14px; align-items: center; align-content: center; }
+body.compact .board { grid-column: 1; grid-row: 1 / span 6; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 3px 0; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it wins -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="attention">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Sort Junction</div>
+  <div class="scores">
+    <div class="score-box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div class="score-box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg">Flip junctions to send parcels to matching bins.</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <span id="delivInfo">Delivered 0/0</span>
+  <span id="timeInfo">60s</span>
+</div>
+
+<div class="board" id="board">
+  <canvas id="cv"></canvas>
+  <div class="ring bad" id="ring"></div>
+  <div class="overlay" id="overlay">
+    <div class="text" id="overlayText"></div>
+    <div class="body" id="overlayBody"></div>
+    <button class="btn" id="overlayBtn">Start</button>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Start level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="10" step="1" value="1" aria-label="Start level">
+
+  <div class="lab"><span>Speed (belts + parcels)</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <div class="lab"><span>Round length</span></div>
+  <div class="seg" id="roundSeg">
+    <button data-round="30">30s</button>
+    <button data-round="45">45s</button>
+    <button data-round="60">60s</button>
+    <button data-round="90">90s</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <p class="hint">Levels add bins (3 → 7), then deeper networks (6+), rush waves (7+), a second feeder (8+) and look-alike colours where only the symbol tells bins apart (9+). Parcels also come faster. Auto: 5 correct on a network → next level; 4 misses → back one. A level change builds a new network once the belts are clear.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'sort-junction';
+const MAX_LEVEL = 10, LEVEL_UP = 5, LEVEL_DOWN = 4, MAX_BINS = 7;
+const SPEEDS = { slow: 0.75, normal: 1, fast: 1.3, turbo: 1.6 };
+const ROUNDS = [30, 45, 60, 90];
+const RESERVED = 300, MAXW = 480;
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+const BEST_KEY = TESTING ? 'brain.__selftest.' + SLUG + '.best' : 'brain.' + SLUG + '.best';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+const WL = 400;                          // logical board size (square)
+const FEED_Y = 30, ROOT_Y = 78, BIN_TOP = 336, BIN_H = 48;
+const PARCEL = 18, GAP = 40, HIT_R = 34;
+// neon palette for the dark theme (canvas cannot read CSS vars, so the values live here)
+const COLORS = ['#ff5c7a', '#38bdf8', '#4ade80', '#facc15', '#c084fc', '#fb923c', '#2dd4bf'];
+const LOOKALIKE = ['#f98a3a', '#fd9a46', '#f5823a', '#ffa24e', '#f78e40', '#fb9844', '#f6873e'];   // level 9+: symbols carry the info
+const INK = '#0b0f1e', GOOD = '#34d399', BAD = '#f87171', ACCENT = '#a3e635';
+const SYMBOLS = ['●', '▲', '■', '★', '◆', '✚', '♥'];
+
+let net = null, paths = null, tog = [], palette = COLORS;
+let parcels = [], bins = [], marks = [];
+let level = 1, peak = 1, score = 0, best = 0, delivered = 0, arrived = 0, layoutHits = 0, layoutMiss = 0;
+let elapsed = 0, roundSec = 60, spawnCd = 0, beltOff = 0, draining = false, pendingLevel = null, banner = null;
+let rushT = 0, rushCd = 12, prevSig = '';
+let phase = 'start', rafId = 0, lastT = 0, drawerOpen = false;
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try { const k = 'brain.__probe'; localStorage.setItem(k, '1'); const ok = localStorage.getItem(k) === '1'; localStorage.removeItem(k); return ok; }
+  catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-round never loses it
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    round: ROUNDS.includes(Number(s.round)) ? Number(s.round) : 60,
+    auto: s.auto !== false,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+let muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING) return;
+  if (actx) { if (actx.state === 'suspended') actx.resume().catch(() => {}); return; }
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.07, delay = 0) {
+  if (muted || !actx) return;
+  try {
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const sndGood = () => { beep(660, 0.08); beep(880, 0.1, 'sine', 0.06, 0.07); };
+const sndBad = () => beep(200, 0.22, 'triangle', 0.08);
+const sndFlip = () => beep(420, 0.04, 'square', 0.025);
+
+// ─── PURE LOGIC: NETWORK ───
+function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function binsForLevel(l) { return Math.min(MAX_BINS, 2 + l); }
+function feedersForLevel(l) { return l >= 8 ? 2 : 1; }
+function slackForLevel(l) { return l >= 6 ? 2 : 1; }            // how unbalanced a tree may grow
+function depthCapForLevel(l) { return l >= 6 ? 4 : 3; }        // deepest leaf allowed
+function rushAllowed(l) { return l >= 7; }
+function paletteFor(l) { return l >= 9 ? LOOKALIKE : COLORS; }
+// one binary tree with k leaves, ids starting at `base`
+function growTree(k, slackMax, rng, base, treeIdx, cap = 4) {
+  const nodes = [{ id: base, parent: -1, depth: 0, leaf: true, left: -1, right: -1, bin: -1, label: 0, tree: treeIdx, x: 0, y: 0 }];
+  let leafCount = 1;
+  while (leafCount < k) {
+    const leaves = nodes.filter(n => n.leaf && n.depth < cap);
+    const minD = Math.min(...leaves.map(n => n.depth));
+    const slack = Math.floor(rng() * (slackMax + 1));
+    const cands = leaves.filter(n => n.depth <= minD + slack);
+    const n = cands[Math.floor(rng() * cands.length)];
+    n.leaf = false;
+    for (const side of ['left', 'right']) {
+      const c = { id: base + nodes.length, parent: n.id, depth: n.depth + 1, leaf: true, left: -1, right: -1, bin: -1, label: 0, tree: treeIdx, x: 0, y: 0 };
+      nodes.push(c); n[side] = c.id;
+    }
+    leafCount++;
+  }
+  return nodes;
+}
+function genNetwork(k, feeders = 1, slackMax = 1, rng = Math.random, cap = 4) {
+  const sizes = feeders === 2 ? (() => { const a = Math.floor(k / 2) + (k % 2 && rng() < 0.5 ? 1 : 0); return [a, k - a]; })() : [k];
+  let nodes = []; const roots = [];
+  sizes.forEach((sz, f) => { roots.push(nodes.length); nodes = nodes.concat(growTree(sz, slackMax, rng, nodes.length, f, cap)); });
+  const leaves = [];
+  roots.forEach(r => (function walk(id) { const n = nodes[id]; if (n.leaf) { leaves.push(id); return; } walk(n.left); walk(n.right); })(r));
+  const perm = Array.from({ length: k }, (_, i) => i);
+  for (let i = k - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  leaves.forEach((id, i) => { nodes[id].bin = perm[i]; });
+  const junctions = [], q = roots.slice();                // labels 1..n, top-down across all feeders
+  while (q.length) { const n = nodes[q.shift()]; if (!n.leaf) { junctions.push(n.id); n.label = junctions.length; q.push(n.left, n.right); } }
+  const binsOf = roots.map((r, f) => leaves.filter(id => nodes[id].tree === f).map(id => nodes[id].bin));
+  return { nodes, roots, leaves, junctions, binsOf, k };
+}
+function validateNet(t) {
+  const seen = new Set(), stack = t.roots.slice();
+  while (stack.length) {
+    const id = stack.pop();
+    if (seen.has(id)) return false;                       // cycle / shared child
+    seen.add(id);
+    const n = t.nodes[id];
+    if (!n.leaf) {
+      if (n.left < 0 || n.right < 0) return false;
+      if (t.nodes[n.left].parent !== id || t.nodes[n.right].parent !== id) return false;
+      stack.push(n.left, n.right);
+    }
+  }
+  if (seen.size !== t.nodes.length) return false;         // every node reachable from a feeder
+  const binsSeen = t.leaves.map(id => t.nodes[id].bin).sort((a, b) => a - b);
+  return t.leaves.length === t.k && t.junctions.length === t.k - t.roots.length && binsSeen.every((b, i) => b === i);
+}
+function netSig(t) { return t.roots.length + ':' + t.nodes.map(n => n.leaf ? 'L' + n.bin : 'J' + n.left + ',' + n.right).join(' '); }
+function layoutNet(t) {
+  const maxJD = Math.max(0, ...t.junctions.map(id => t.nodes[id].depth));
+  const rowH = maxJD ? (BIN_TOP - 44 - ROOT_Y) / maxJD : 0;
+  t.leaves.forEach((id, i) => { const n = t.nodes[id]; n.x = (i + 0.5) * WL / t.k; n.y = BIN_TOP; });
+  const place = id => { const n = t.nodes[id]; if (n.leaf) return n.x; n.x = (place(n.left) + place(n.right)) / 2; n.y = ROOT_Y + n.depth * rowH; return n.x; };
+  t.roots.forEach(place);
+  return t;
+}
+function polyLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function pointAt(pts, d) {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d <= L || i === pts.length - 1) { const f = L ? Math.min(1, Math.max(0, d / L)) : 0; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
+    d -= L;
+  }
+  return pts[0].slice();
+}
+function buildPaths(t) {
+  const P = { feeders: [], edges: [] };
+  t.roots.forEach(r => { const n = t.nodes[r], pts = [[n.x, FEED_Y], [n.x, n.y]]; P.feeders.push({ pts, len: polyLen(pts) }); });
+  t.junctions.forEach(id => {
+    const n = t.nodes[id];
+    P.edges[id] = [n.left, n.right].map(cid => { const c = t.nodes[cid], pts = [[n.x, n.y], [c.x, n.y], [c.x, c.y]]; return { pts, len: polyLen(pts), to: cid }; });
+  });
+  return P;
+}
+function makeParcel(color, P, t, f = 0) { return { color, feeder: f, pts: P.feeders[f].pts, len: P.feeders[f].len, dist: 0, target: t.roots[f], onFeeder: true }; }
+// move a parcel d units; returns the bin index it reached, or -1
+function advanceParcel(p, d, t, P, toggles) {
+  p.dist += d;
+  while (p.dist >= p.len) {
+    const n = t.nodes[p.target];
+    if (n.leaf) return n.bin;
+    const e = P.edges[n.id][toggles[n.id] ? 1 : 0];
+    p.dist -= p.len; p.pts = e.pts; p.len = e.len; p.target = e.to; p.onFeeder = false;
+  }
+  return -1;
+}
+function canSpawn(list, f = 0) { return list.every(p => !(p.feeder === f && p.onFeeder && p.dist < GAP)); }
+function togglesFor(t, leafId) {
+  const tg = []; let id = leafId;
+  while (t.nodes[id].parent >= 0) { const par = t.nodes[t.nodes[id].parent]; tg[par.id] = par.right === id ? 1 : 0; id = par.id; }
+  return tg;
+}
+function routeBin(t, toggles, f = 0) { let n = t.nodes[t.roots[f]]; while (!n.leaf) n = t.nodes[toggles[n.id] ? n.right : n.left]; return n.bin; }
+function deliveryPoints(parcelColor, binColor, lvl) { return parcelColor === binColor ? 10 * lvl : 0; }
+function beltSpeed(sec, round = 60, l = 1, spd = 1) { return (52 + 48 * Math.min(1, sec / round)) * (1 + 0.04 * (l - 1)) * spd; }
+function spawnInterval(sec, round = 60, l = 1, spd = 1, rush = false) {
+  if (rush) return 0.45;
+  return Math.max(0.55, (2.4 - 1.35 * Math.min(1, sec / round)) * (1 - 0.05 * (l - 1)) / spd);
+}
+// auto level: 5 correct on a network → up; 4 misses → down (bounded)
+function adaptLevel(l, hits, misses, auto = true) {
+  if (!auto) return l;
+  if (hits >= LEVEL_UP) return Math.min(MAX_LEVEL, l + 1);
+  if (misses >= LEVEL_DOWN) return Math.max(1, l - 1);
+  return l;
+}
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact, wide) {
+  const s = compact ? Math.min(MAXW, vh - 28, vw - 300) : Math.min(MAXW, vw * 0.92, vh - reserved, wide ? vw - 290 : Infinity);
+  return Math.max(150, Math.floor(s));
+}
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), cv = $('cv'), ctx = cv.getContext('2d'), ringEl = $('ring');
+const scoreEl = $('score'), bestEl = $('best'), lvlEl = $('lvl');
+const overlayEl = $('overlay'), overlayText = $('overlayText'), overlayBody = $('overlayBody'), overlayBtn = $('overlayBtn');
+const delivInfo = $('delivInfo'), timeInfo = $('timeInfo');
+const muteBtn = $('muteBtn'), newGameBtn = $('newGameBtn'), gearBtn = $('gearBtn');
+const panelEl = $('panel'), panelClose = $('panelClose'), scrimEl = $('scrim');
+const lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), autoIn = $('autoIn'), speedSeg = $('speedSeg'), roundSeg = $('roundSeg');
+const storeWarn = $('storeWarn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh), wide = isWide(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', wide);
+  if (wide && drawerOpen) closeDrawer();
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  const side = computeSide(vw, vh, reserved, compact, wide);
+  document.documentElement.style.setProperty('--side', side + 'px');
+  document.documentElement.style.setProperty('--w', Math.floor(Math.min(vw * 0.92, Math.max(side, 330))) + 'px');
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(side * dpr); cv.height = Math.round(side * dpr);
+  draw();
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function strokePath(pts) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); }
+function drawBelt(pts, active) {
+  ctx.globalAlpha = active ? 1 : 0.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = active ? '#2e3b6e' : '#232c52'; ctx.lineWidth = 16; ctx.setLineDash([]); strokePath(pts);
+  ctx.strokeStyle = active ? 'rgba(190,205,255,0.7)' : 'rgba(150,165,220,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 8]); ctx.lineDashOffset = -beltOff; strokePath(pts);
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+function drawGlyph(sym, x, y, size, color = '#fff') {
+  ctx.fillStyle = color; ctx.font = `700 ${size}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(sym, x, y + size * 0.05);
+}
+function draw() {
+  if (!cv.width) return;
+  const s = cv.width / WL;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  const frac = Math.max(0, 1 - elapsed / roundSec);          // timer bar
+  ctx.fillStyle = 'rgba(160,175,255,0.12)'; rrect(12, 8, WL - 24, 10, 5); ctx.fill();
+  ctx.fillStyle = frac < 0.17 ? BAD : ACCENT; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
+  rrect(12, 8, (WL - 24) * frac, 10, 5); ctx.fill(); ctx.shadowBlur = 0;
+  if (!net) return;
+  paths.feeders.forEach(f => drawBelt(f.pts, true));
+  net.junctions.forEach(id => paths.edges[id].forEach((e, side) => drawBelt(e.pts, (tog[id] ? 1 : 0) === side)));
+  net.roots.forEach(r => { const n = net.nodes[r]; ctx.fillStyle = rushT > 0 ? BAD : '#46548c'; rrect(n.x - 20, FEED_Y - 10, 40, 14, 4); ctx.fill(); });
+  const bw = Math.min(50, WL / net.k - 8);
+  net.leaves.forEach(id => {
+    const n = net.nodes[id], b = bins[n.bin] || {};
+    ctx.fillStyle = palette[n.bin]; ctx.shadowColor = palette[n.bin]; ctx.shadowBlur = 14;
+    rrect(n.x - bw / 2, BIN_TOP, bw, BIN_H, 8); ctx.fill(); ctx.shadowBlur = 0;
+    drawGlyph(SYMBOLS[n.bin], n.x, BIN_TOP + BIN_H / 2, 24, INK);
+    if (b.flash > 0) {
+      ctx.globalAlpha = Math.min(1, b.flash * 2); ctx.strokeStyle = b.ok ? GOOD : BAD; ctx.lineWidth = 5;
+      rrect(n.x - bw / 2 - 4, BIN_TOP - 4, bw + 8, BIN_H + 8, 10); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  });
+  net.junctions.forEach(id => {
+    const n = net.nodes[id], dir = tog[id] ? 1 : -1;
+    ctx.fillStyle = '#1c2440'; ctx.strokeStyle = ACCENT; ctx.lineWidth = 2; ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(n.x, n.y, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.fillStyle = ACCENT; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(n.x + dir * 33, n.y); ctx.lineTo(n.x + dir * 20, n.y - 8); ctx.lineTo(n.x + dir * 20, n.y + 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+    drawGlyph(String(n.label), n.x, n.y, 16);
+  });
+  parcels.forEach(p => {
+    const [x, y] = pointAt(p.pts, p.dist), h = PARCEL / 2;
+    ctx.fillStyle = palette[p.color]; ctx.strokeStyle = 'rgba(11,15,30,0.9)'; ctx.lineWidth = 2;
+    rrect(x - h, y - h, PARCEL, PARCEL, 3); ctx.fill(); ctx.stroke();
+    drawGlyph(SYMBOLS[p.color], x, y, 13, INK);
+  });
+  marks.forEach(m => {
+    ctx.globalAlpha = Math.min(1, m.t * 1.5);
+    drawGlyph(m.ok ? '✓' : '✗', m.x, BIN_TOP - 22 - (1 - m.t) * 14, 26, m.ok ? GOOD : BAD);
+    ctx.globalAlpha = 1;
+  });
+  if (banner && banner.t > 0) {
+    ctx.globalAlpha = Math.min(1, banner.t);
+    ctx.font = '800 30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+    ctx.shadowColor = ACCENT; ctx.shadowBlur = 16;
+    ctx.fillText(banner.text, WL / 2, 205); ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  }
+}
+function updateHUD() {
+  scoreEl.textContent = score;
+  bestEl.textContent = Math.max(best, score);
+  lvlEl.textContent = 'Lv ' + level;
+  delivInfo.textContent = `Delivered ${delivered}/${arrived}`;
+  timeInfo.textContent = `${Math.ceil(Math.max(0, roundSec - elapsed))}s`;
+}
+function bumpLevel(change) {
+  if (!change) return;
+  lvlEl.classList.remove('bump-up', 'bump-down'); void lvlEl.offsetWidth;
+  lvlEl.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+}
+function showOverlay(title, html, btn) { overlayText.textContent = title; overlayBody.innerHTML = html; overlayBtn.textContent = btn; overlayEl.classList.add('show'); }
+function hideOverlay() { overlayEl.classList.remove('show'); }
+function startScreen() {
+  showOverlay('Sort Junction',
+    'Parcels drop in from the top and ride the belts.<br>Tap a junction (or press its number) to flip it.<br>' +
+    'Send each parcel to the bin with its symbol.<br>Space / Enter to start · ⚙ settings.', `Start · Level ${settings.start}`);
+}
+
+// ─── GAME FLOW ───
+function newNetwork(rng = Math.random) {
+  let n;
+  for (let k = 0; k < 20; k++) { n = layoutNet(genNetwork(binsForLevel(level), feedersForLevel(level), slackForLevel(level), rng, depthCapForLevel(level))); if (netSig(n) !== prevSig) break; }
+  net = n; prevSig = netSig(n);                            // never the same network twice running
+  paths = buildPaths(net);
+  palette = paletteFor(level);
+  tog = []; net.junctions.forEach(id => { tog[id] = rng() < 0.5 ? 1 : 0; });
+  bins = Array.from({ length: net.k }, () => ({ flash: 0, ok: true }));
+  parcels = []; layoutHits = 0; layoutMiss = 0; draining = false; pendingLevel = null; spawnCd = 0.6;
+}
+function resetGame() {
+  stopLoop();
+  level = settings.start; peak = level; score = 0; delivered = 0; arrived = 0;
+  elapsed = 0; roundSec = settings.round; beltOff = 0; banner = null; marks = []; rushT = 0; rushCd = 10 + Math.random() * 6;
+  best = readBest();
+  newNetwork();
+  ringEl.classList.remove('show');
+  updateHUD();
+}
+function showStart() { resetGame(); phase = 'start'; draw(); startScreen(); }
+function newGame() {
+  ensureAudio(); closeDrawer();
+  resetGame(); hideOverlay();
+  phase = 'play'; banner = { text: `Level ${level}`, t: 1.2 };
+  updateHUD();
+  if (!isPaused()) startLoop();
+}
+function endGame() {
+  stopLoop(); phase = 'end';
+  commitBest();
+  updateHUD(); draw();
+  const acc = arrived ? Math.round(100 * delivered / arrived) : 0;
+  showOverlay('Time!', `Score: <b>${score}</b> · Best: <b>${best}</b><br>Delivered: <b>${delivered}/${arrived}</b><br>` +
+    `Accuracy: <b>${acc}%</b><br>Highest level: <b>${peak}</b>`, 'Play Again');
+}
+function resolveArrival(p, bin) {
+  arrived++;
+  const node = net.nodes[net.leaves.find(id => net.nodes[id].bin === bin)];
+  const ok = p.color === bin;
+  bins[bin].flash = 0.7; bins[bin].ok = ok;
+  marks.push({ x: node.x, ok, t: 1 });
+  if (ok) { delivered++; layoutHits++; score += deliveryPoints(p.color, bin, level); sndGood(); if (score > best) commitBest(); }
+  else {
+    layoutMiss++; sndBad();
+    ringEl.classList.add('show');
+    setTimeout(() => ringEl.classList.remove('show'), 250);   // cosmetic only
+  }
+  const next = adaptLevel(level, layoutHits, layoutMiss, settings.auto);
+  if (next !== level && pendingLevel === null) { pendingLevel = next; draining = true; }
+  updateHUD();
+}
+function step(dt) {
+  elapsed += dt;
+  if (elapsed >= roundSec) { elapsed = roundSec; endGame(); return; }
+  const spd = SPEEDS[settings.speed], sp = beltSpeed(elapsed, roundSec, level, spd);
+  beltOff = (beltOff + sp * dt) % 1000;
+  for (let i = parcels.length - 1; i >= 0; i--) {
+    const bin = advanceParcel(parcels[i], sp * dt, net, paths, tog);
+    if (bin >= 0) { const p = parcels[i]; parcels.splice(i, 1); resolveArrival(p, bin); }
+  }
+  if (rushAllowed(level) && !draining) {
+    if (rushT > 0) rushT -= dt;
+    else if ((rushCd -= dt) <= 0) { rushT = 3; rushCd = 12 + Math.random() * 6; banner = { text: 'Rush!', t: 1 }; beep(880, 0.06, 'square', 0.04); beep(990, 0.06, 'square', 0.04, 0.08); }
+  } else rushT = 0;
+  if (draining) {
+    if (!parcels.length) {
+      const old = level; level = pendingLevel; peak = Math.max(peak, level);
+      newNetwork(); bumpLevel(level - old); banner = { text: `Level ${level}`, t: 1.2 };
+      beep(520, 0.08); beep(780, 0.12, 'sine', 0.06, 0.09); updateHUD();
+    }
+  } else {
+    spawnCd -= dt;
+    if (spawnCd <= 0) {
+      const f = Math.floor(Math.random() * net.roots.length);
+      if (canSpawn(parcels, f)) {
+        const own = net.binsOf[f];                          // only bins this feeder can reach
+        parcels.push(makeParcel(own[Math.floor(Math.random() * own.length)], paths, net, f));
+        spawnCd = spawnInterval(elapsed, roundSec, level, spd, rushT > 0);
+      }
+    }
+  }
+  bins.forEach(b => { if (b.flash > 0) b.flash -= dt; });
+  marks.forEach(m => { m.t -= dt * 1.4; });
+  marks = marks.filter(m => m.t > 0);
+  if (banner) { banner.t -= dt; if (banner.t <= 0) banner = null; }
+  timeInfo.textContent = `${Math.ceil(roundSec - elapsed)}s`;
+}
+
+// ─── LOOP ───
+function isPaused() { return document.hidden || drawerOpen; }
+function startLoop() { stopLoop(); lastT = performance.now(); rafId = requestAnimationFrame(tick); }
+function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; }
+function tick(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;   // clamp: paused time is not counted
+  rafId = 0;
+  if (phase !== 'play' || isPaused()) return;
+  step(dt);
+  if (phase !== 'play') return;
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+function syncPause() { if (isPaused()) stopLoop(); else if (phase === 'play' && !rafId) startLoop(); }
+
+// ─── SETTINGS PANEL ───
+function segOn(seg, attr, val) { seg.querySelectorAll('button').forEach(b => { const on = b.dataset[attr] === String(val); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function renderPanel() { lvlIn.value = settings.start; lvlVal.textContent = settings.start; autoIn.checked = settings.auto; segOn(speedSeg, 'speed', settings.speed); segOn(roundSeg, 'round', settings.round); }
+function openDrawer() { drawerOpen = true; panelEl.classList.add('open'); scrimEl.classList.add('show'); syncPause(); }
+function closeDrawer() { if (!drawerOpen) return; drawerOpen = false; panelEl.classList.remove('open'); scrimEl.classList.remove('show'); syncPause(); }
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  if (phase === 'play') { pendingLevel = settings.start; draining = true; }   // next network, once the belts clear
+  else { const old = level; level = settings.start; peak = level; newNetwork(); bumpLevel(level - old); updateHUD(); draw(); if (phase === 'start') startScreen(); }
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; saveSettings(); });
+speedSeg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.speed = b.dataset.speed; saveSettings(); renderPanel(); b.blur(); });
+roundSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.round = Number(b.dataset.round); saveSettings(); renderPanel(); b.blur();
+  if (phase !== 'play') { roundSec = settings.round; updateHUD(); draw(); }    // a running round keeps its length
+});
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT ───
+function flip(id) {
+  if (phase !== 'play' || drawerOpen || !net || net.nodes[id].leaf) return;
+  tog[id] = tog[id] ? 0 : 1; sndFlip();
+}
+document.addEventListener('pointerdown', ensureAudio, true);
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (phase !== 'play' || drawerOpen) return;
+  const r = cv.getBoundingClientRect(), k = WL / r.width;
+  const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+  let bestId = -1, bestD = HIT_R;
+  net.junctions.forEach(id => { const n = net.nodes[id], d = Math.hypot(n.x - x, n.y - y); if (d < bestD) { bestD = d; bestId = id; } });
+  if (bestId >= 0) flip(bestId);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (drawerOpen) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (!e.repeat && (phase === 'start' || phase === 'end')) newGame();
+    return;
+  }
+  if (/^[1-9]$/.test(e.key) && phase === 'play') {
+    const id = net.junctions[+e.key - 1];
+    if (id !== undefined) { e.preventDefault(); flip(id); }
+  }
+});
+document.addEventListener('visibilitychange', () => { syncPause(); if (document.hidden) commitBest(); });
+window.addEventListener('pagehide', commitBest);
+
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); newGame(); });
+overlayBtn.addEventListener('click', () => { overlayBtn.blur(); newGame(); });
+function renderMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound'); }
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); renderMute(); muteBtn.blur(); });
+
+// ─── SELF TEST ───
+function runSelfTest() {
+  const res = [];
+  const check = (name, fn) => { let ok = false; try { ok = !!fn(); } catch (e) { ok = false; name += ' (' + e.message + ')'; } res.push((ok ? 'ok   ' : 'FAIL ') + name); };
+  const rng = mulberry32(2024);
+  const nets = [];
+  for (let i = 0; i < 400; i++) { const l = 1 + (i % MAX_LEVEL); const t = layoutNet(genNetwork(binsForLevel(l), feedersForLevel(l), slackForLevel(l), rng, depthCapForLevel(l))); t.lv = l; nets.push(t); }
+
+  check('every generated network is a valid forest, all bins reachable', () => nets.every(validateNet));
+  check('level bands: bins 3→7, 2 feeders from 8, deeper trees from 6', () => {
+    const maxD = (a, b) => Math.max(...nets.filter(t => t.lv >= a && t.lv <= b).map(t => Math.max(...t.leaves.map(id => t.nodes[id].depth))));
+    return binsForLevel(1) === 3 && binsForLevel(5) === 7 && binsForLevel(10) === 7 &&
+      nets.every(t => t.roots.length === feedersForLevel(t.lv) && t.k === binsForLevel(t.lv)) && feedersForLevel(7) === 1 && feedersForLevel(8) === 2 &&
+      maxD(6, 7) > maxD(5, 5);
+  });
+  check('rush waves from 7, look-alike colours from 9', () => !rushAllowed(6) && rushAllowed(7) && paletteFor(8) === COLORS && paletteFor(9) === LOOKALIKE);
+  check('junction labels are 1..n', () => nets.every(t => t.junctions.every((id, i) => t.nodes[id].label === i + 1)));
+  check('layout: leaves left→right, inside board, junctions above bins', () => nets.every(t =>
+    t.leaves.every((id, i) => i === 0 || t.nodes[id].x > t.nodes[t.leaves[i - 1]].x) &&
+    t.nodes.every(n => n.x > 0 && n.x < WL) && t.junctions.every(id => t.nodes[id].y < BIN_TOP - 30)));
+  check('junctions far enough apart for 44px+ hit areas', () => nets.every(t => t.junctions.every(a => t.junctions.every(b =>
+    a === b || Math.hypot(t.nodes[a].x - t.nodes[b].x, t.nodes[a].y - t.nodes[b].y) >= 50))));
+  check('toggling junctions routes to every bin of its feeder', () => nets.every(t => t.leaves.every(id => routeBin(t, togglesFor(t, id), t.nodes[id].tree) === t.nodes[id].bin)));
+  check('feeder bin lists cover all bins exactly once', () => nets.every(t => t.binsOf.flat().sort((a, b) => a - b).join() === Array.from({ length: t.k }, (_, i) => i).join()));
+  check('parcels travel the belts to the routed bin (both feeders)', () => nets.slice(0, 80).every(t => {
+    const P = buildPaths(t);
+    return t.leaves.every(id => {
+      const tg = togglesFor(t, id), p = makeParcel(0, P, t, t.nodes[id].tree);
+      for (let k = 0; k < 2000; k++) { const b = advanceParcel(p, 3, t, P, tg); if (b >= 0) return b === t.nodes[id].bin; }
+      return false;
+    });
+  }));
+  check('hand-made network: toggle change reroutes', () => {
+    const t = { k: 3, roots: [0], nodes: [
+      { id: 0, parent: -1, leaf: false, left: 1, right: 2 }, { id: 1, parent: 0, leaf: true, bin: 2 },
+      { id: 2, parent: 0, leaf: false, left: 3, right: 4 }, { id: 3, parent: 2, leaf: true, bin: 0 },
+      { id: 4, parent: 2, leaf: true, bin: 1 }], leaves: [1, 3, 4], junctions: [0, 2] };
+    return validateNet(t) && routeBin(t, [0, , 1]) === 2 && routeBin(t, [1, , 0]) === 0 && routeBin(t, [1, , 1]) === 1;
+  });
+  check('never the same network twice in a row (200 builds, level 1)', () => {
+    const saved = prevSig, lv = level; level = 1; let prev = '';
+    for (let i = 0; i < 200; i++) { newNetwork(rng); if (prevSig === prev) return false; prev = prevSig; }
+    prevSig = saved; level = lv; return true;
+  });
+  check('delivery scoring: match = 10 x level, mismatch = 0', () => deliveryPoints(3, 3, 2) === 20 && deliveryPoints(3, 1, 2) === 0);
+  check('pace: faster over time, with level and with speed setting; rush is fastest', () =>
+    beltSpeed(50) > beltSpeed(0) && beltSpeed(0, 60, 8) > beltSpeed(0) && beltSpeed(0, 60, 1, SPEEDS.turbo) > beltSpeed(0) &&
+    spawnInterval(50) < spawnInterval(0) && spawnInterval(0, 60, 8) < spawnInterval(0) && spawnInterval(0, 60, 1, SPEEDS.fast) < spawnInterval(0) &&
+    spawnInterval(0, 60, 1, 1, true) <= spawnInterval(99, 60, 10, SPEEDS.turbo) && spawnInterval(99, 60, 10, SPEEDS.turbo) >= 0.45);
+  check('auto level: 5 hits up, 4 misses down, caps 1..10, off = fixed', () => adaptLevel(3, 5, 0) === 4 && adaptLevel(3, 2, 4) === 2 && adaptLevel(3, 4, 3) === 3 &&
+    adaptLevel(MAX_LEVEL, 5, 0) === MAX_LEVEL && adaptLevel(1, 0, 4) === 1 && adaptLevel(3, 9, 0, false) === 3);
+  check('no overlapping parcels in a simulated round (2 feeders, rush rate)', () => {
+    const t = layoutNet(genNetwork(7, 2, 2, rng)), P = buildPaths(t), tg = []; let list = [], cd = 0, minD = Infinity;
+    t.junctions.forEach(id => { tg[id] = 0; });
+    for (let sec = 0; sec < 60; sec += 1 / 60) {
+      if (Math.floor(sec * 3) !== Math.floor((sec + 1 / 60) * 3)) { const j = t.junctions[Math.floor(rng() * t.junctions.length)]; tg[j] ^= 1; }
+      const d = beltSpeed(sec, 60, 10, SPEEDS.turbo) / 60;
+      list = list.filter(p => advanceParcel(p, d, t, P, tg) < 0);
+      cd -= 1 / 60;
+      const f = Math.floor(rng() * 2);
+      if (cd <= 0 && canSpawn(list, f)) { list.push(makeParcel(0, P, t, f)); cd = 0.2; }
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = pointAt(list[i].pts, list[i].dist), b = pointAt(list[j].pts, list[j].dist);
+        minD = Math.min(minD, Math.hypot(a[0] - b[0], a[1] - b[1]));
+      }
+    }
+    return minD >= PARCEL;
+  });
+
+  // settings
+  check('settings sanitised', () => { const s = sanitizeSettings({ start: 0, speed: 'zoom', round: 120, auto: 'no' }); return s.start === 1 && s.speed === 'normal' && s.round === 60 && s.auto === true; });
+  check('settings kept when valid', () => { const s = sanitizeSettings({ start: 10, speed: 'slow', round: 45, auto: false }); return s.start === 10 && s.speed === 'slow' && s.round === 45 && !s.auto; });
+  check('level slider (start screen) rebuilds network at that level + Lv chip', () => {
+    lvlIn.value = '8'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    const ok = level === 8 && settings.start === 8 && lvlEl.textContent === 'Lv 8' && net.roots.length === 2 && net.k === 7;
+    lvlIn.value = '1'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    return ok && net.k === 3;
+  });
+  check('level slider mid-round waits for the belts to clear', () => {
+    phase = 'play'; lvlIn.value = '4'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    const ok = draining && pendingLevel === 4 && level === 1;
+    step(0.01);                                              // belts empty → new network now
+    const ok2 = level === 4 && net.k === 6 && !draining;
+    phase = 'start'; settings = sanitizeSettings({}); renderPanel(); resetGame();
+    return ok && ok2;
+  });
+  check('speed + round buttons update settings', () => {
+    speedSeg.querySelector('[data-speed="turbo"]').click(); roundSeg.querySelector('[data-round="90"]').click();
+    const ok = settings.speed === 'turbo' && settings.round === 90 && roundSeg.querySelector('.on').dataset.round === '90' && timeInfo.textContent === '90s';
+    settings = sanitizeSettings({}); renderPanel(); resetGame(); return ok;
+  });
+
+  // best saved mid-round and kept through New Game
+  const canStore = storageWorks();
+  save(BEST_KEY, 0);
+  resetGame(); phase = 'play';
+  resolveArrival({ color: 1 }, 1);
+  check('correct delivery scores and new best saved immediately', () => score === 10 && delivered === 1 && (!canStore || readBest() === 10));
+  resolveArrival({ color: 0 }, 1);
+  check('wrong bin is a miss, no points', () => score === 10 && arrived === 2 && delivered === 1);
+  newGame(); stopLoop();
+  check('best survives New Game', () => !canStore || (best === 10 && bestEl.textContent === '10' && score === 0));
+  try { localStorage.removeItem(BEST_KEY); } catch (e) {}
+  check('drawer stops the loop and blocks flips; close restarts', () => {
+    phase = 'play'; startLoop(); openDrawer(); const id = net.junctions[0], before = tog[id]; flip(id);
+    const p = rafId === 0 && tog[id] === before; closeDrawer(); const r = rafId !== 0; stopLoop(); phase = 'start'; return p && r;
+  });
+
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), w = isWide(vw, vh), s = computeSide(vw, vh, RESERVED, c, w);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh) && (!w || s + 264 <= vw); };
+  check('board fits 360x640 phone (drawer); junction hit >= 22 px radius', () => fits(360, 640) && !isWide(360, 640) && HIT_R * computeSide(360, 640, RESERVED, false, false) / WL >= 22);
+  check('board fits 640x360 landscape (compact)', () => fits(640, 360) && isCompact(640, 360));
+  check('board fits 1440x900 desktop (side panel)', () => fits(1440, 900) && isWide(1440, 900));
+
+  showStart();
+  check('no audio / loop started by the self-test', () => actx === null && rafId === 0);
+
+  const pass = res.filter(r => r.startsWith('ok')).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${res.length}\n` + res.join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (new URLSearchParams(location.search).has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>

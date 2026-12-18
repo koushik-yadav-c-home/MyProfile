@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Drop Route</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(94vw, 480px, calc(100vh - 260px)); }
+@supports (height: 100dvh) { :root { --side: min(94vw, 480px, calc(100dvh - 260px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+
+/* Portrait: one column; .col children flow around the board via `order`. */
+.app { display: flex; flex-direction: column; gap: 8px; width: max(var(--side), min(94vw, 340px)); }
+.col { display: contents; }
+.header { order: 1; } .subtitle { order: 2; } .info { order: 3; }
+.board { order: 4; } .controls { order: 5; } .footer { order: 6; } .store-warn { order: 7; }
+
+/* Short landscape screens: board left, everything else in a column on the right. */
+body.compact .app { flex-direction: row; align-items: center; width: auto; gap: 14px; }
+body.compact .board { order: 0; }
+body.compact .col { display: flex; flex-direction: column; gap: 6px; width: 270px; }
+body.compact .title { font-size: 22px; }
+body.compact .subtitle .msg { display: none; }
+body.compact .subtitle .acts { flex: 1; }
+body.compact .subtitle .acts .btn:last-child { flex: 1; }
+body.compact .controls .btn { flex: 1; padding: 0 8px; }
+
+.header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.title { font-size: clamp(22px, 7vw, 34px); font-weight: 800; line-height: 1; white-space: nowrap; }
+.scores { display: flex; gap: 6px; }
+.score-box { padding: 4px 12px; text-align: center; min-width: 62px; }
+.score-box .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.subtitle .msg { font-size: clamp(12px, 3.4vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 0 16px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: clamp(13px, 3.6vw, 14px);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.info {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  background: var(--surface, #141a2e); color: var(--text, #e8ecff); border-radius: 12px; padding: 5px 8px;
+  box-shadow: 0 0 0 1px var(--line, #2a3458);
+  font-size: clamp(12px, 3.6vw, 14px); font-weight: 700;
+}
+.info .grp { display: flex; align-items: center; gap: 6px; }
+.chip { padding: 2px 8px; min-width: 44px; text-align: center; }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+.slots { display: flex; gap: 3px; align-items: center; }
+.slot {
+  width: 20px; height: 20px; border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--line, #2a3458);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 800; color: #0b0f1e;
+}
+
+.board {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  align-self: center;
+  flex: none;
+  padding: 4px;
+  touch-action: none;
+  cursor: pointer;
+}
+.board svg { width: 100%; height: 100%; display: block; }
+#map .pin { filter: drop-shadow(0 0 1.4px var(--pc)); }
+#van { filter: drop-shadow(0 0 1.6px rgba(var(--accent-rgb, 251, 113, 133), 0.9)); }
+
+.controls { display: flex; gap: 8px; justify-content: center; }
+
+.footer { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.mute { padding: 0 12px; font-size: 18px; }
+
+.store-warn { display: none; font-size: 11px; text-align: center; }
+.store-warn.show { display: block; }
+
+.overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  text-align: center; padding: 12px; overflow-y: auto;
+  z-index: 100; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; cursor: default;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay.win { background: radial-gradient(circle at 50% 40%, rgba(253, 224, 71, 0.22), rgba(9, 12, 26, 0.86) 70%);
+  box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.45); }
+.overlay .text { font-size: clamp(20px, calc(var(--side) * 0.085), 38px); font-weight: 900; margin-bottom: 8px; }
+.overlay.win .text { color: #fff; text-shadow: 0 0 18px rgba(253, 224, 71, 0.8), 0 0 2px rgba(253, 224, 71, 0.9); }
+.overlay .stars { font-size: clamp(20px, calc(var(--side) * 0.075), 34px); color: var(--gold, #fde047); text-shadow: 0 0 14px rgba(253, 224, 71, 0.7); margin-bottom: 4px; letter-spacing: 4px; }
+.overlay .sub { font-size: clamp(11px, calc(var(--side) * 0.034), 15px); line-height: 1.45; margin-bottom: 12px; max-width: 340px; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel {
+  width: 230px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; min-height: 32px; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 32px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button {
+  min-height: 40px; border: none; padding: 0 2px;
+  font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; flex: none; }
+.panel .hint { font-size: 11px; line-height: 1.4; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300;
+  width: min(290px, 86vw);
+  border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+           calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 251, 113, 133), 0.35);
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it wins -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="logic">
+<div class="shell">
+<div class="app" id="app">
+  <div class="col">
+    <div class="header">
+      <div class="title">Drop Route</div>
+      <div class="scores">
+        <div class="score-box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+        <div class="score-box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+      </div>
+    </div>
+
+    <div class="subtitle">
+      <span class="msg">Deliver every parcel before the fuel runs out.</span>
+      <div class="acts">
+        <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+        <button class="btn" id="newGameBtn">New Game</button>
+      </div>
+    </div>
+
+    <div class="info">
+      <span class="grp"><span class="chip" id="lvl" title="Current level">Lv 1</span><span id="parInfo">Par 0</span></span>
+      <span class="slots" id="slots"></span>
+      <span id="fuelInfo">⛽ 0</span>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="undoBtn">↶ Undo</button>
+      <button class="btn" id="restartBtn">⟲ Restart level</button>
+    </div>
+
+    <div class="footer">
+      <button class="btn mute" id="muteBtn" aria-label="Mute sound">🔊</button>
+      <a href="index.html">← All games</a>
+    </div>
+    <div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+  </div>
+
+  <div class="board" id="board">
+    <svg id="map" viewBox="0 0 100 100" aria-label="City road map">
+      <g id="layer"></g>
+      <g id="van"></g>
+    </svg>
+    <div class="overlay show" id="overlay">
+      <div class="text" id="ovTitle"></div>
+      <div class="stars" id="ovStars"></div>
+      <div class="sub" id="ovBody"></div>
+      <button class="btn" id="ovBtn">Start</button>
+    </div>
+  </div>
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="20" step="1" value="1" aria-label="Level">
+
+  <div class="lab"><span>Fuel</span></div>
+  <div class="seg" data-key="fuel">
+    <button data-v="generous">Generous</button>
+    <button data-v="normal">Normal</button>
+    <button data-v="tight">Tight</button>
+    <button data-v="exact">Exact</button>
+  </div>
+
+  <div class="lab"><span>Van capacity</span></div>
+  <div class="seg" data-key="cap">
+    <button data-v="auto">Auto</button>
+    <button data-v="2">2</button>
+    <button data-v="3">3</button>
+    <button data-v="4">4</button>
+  </div>
+
+  <div class="lab"><span>Animation speed</span></div>
+  <div class="seg" data-key="speed">
+    <button data-v="slow">Slow</button>
+    <button data-v="normal">Normal</button>
+    <button data-v="fast">Fast</button>
+    <button data-v="instant">Instant</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="countIn"> Show parcel count on van</label>
+  <button class="btn" id="newBoardBtn">New board</button>
+
+  <p class="hint">Level jumps straight to a fresh map of that difficulty; New Game starts there too. Fuel = spare roads over the shortest route (Generous ≥3, Normal by level, Tight ≤1, Exact 0). Fuel and capacity apply to the next board (at once if you haven't moved yet).</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'drop-route';
+const BASE = 100;
+const MAX_LEVEL = 20;    // slider range; play continues past it at full difficulty
+const RESERVED = 260;    // fallback px height of everything but the board (portrait)
+// neon parcel/house colours for the dark theme (SVG attributes, so the values live here)
+const PCOL = ['#fb923c', '#f472b6', '#38bdf8', '#4ade80', '#c084fc', '#facc15'];
+const INK = '#0b0f1e', ACC = '#fb7185';
+const FUELS = ['generous', 'normal', 'tight', 'exact'];
+const CAPS = ['auto', '2', '3', '4'];
+const SPEEDS = { slow: { step: 330, tween: 280 }, normal: { step: 190, tween: 170 }, fast: { step: 110, tween: 100 }, instant: { step: 0, tween: 0 } };
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores, progress or settings
+const KEY_PREFIX = TESTING ? 'brain.__selftest.' + SLUG : 'brain.' + SLUG;
+const BEST_KEY = KEY_PREFIX + '.best';
+const LEVEL_KEY = KEY_PREFIX + '.level';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+
+let L = null;            // current level (pure data)
+let game = null;         // { L, s, hist }
+let lvNum = 1, score = 0, best = 0, savedLv = 1, lastSig = '';
+let phase = 'start';     // start | play | won | failed
+let busy = false, animTimer = null, queue = [], drawerOpen = false;
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try {
+    const k = 'brain.__probe';
+    localStorage.setItem(k, '1');
+    const ok = localStorage.getItem(k) === '1';
+    localStorage.removeItem(k);
+    return ok;
+  } catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+function readLevel() { return Math.max(1, parseInt(load(LEVEL_KEY, '1'), 10) || 1); }
+// Saved the moment they improve (never lowered), so leaving mid-level loses nothing
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+function commitLevel(n) {
+  savedLv = Math.max(savedLv, n || 1);
+  if (savedLv > readLevel()) save(LEVEL_KEY, savedLv);
+}
+function commitAll() { commitBest(); commitLevel(); }
+
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.level, 10);
+  return {
+    level: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    fuel: FUELS.includes(s.fuel) ? s.fuel : 'normal',
+    cap: CAPS.includes(String(s.cap)) ? String(s.cap) : 'auto',
+    speed: typeof s.speed === 'string' && Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    showCount: s.showCount !== false,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── PRNG ───
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rnd) {
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr;
+}
+const randomSeed = () => (Math.random() * 4294967296) >>> 0;
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+// vw/vh: usable viewport after body padding; reserved: height of the rows around the board
+function computeSide(vw, vh, reserved, compact, wide) {
+  const s = compact ? Math.min(480, vh, vw - 284)
+                    : Math.min(480, vw - (wide ? 248 : 0), vh - reserved);
+  return Math.max(120, Math.floor(s));
+}
+
+// ─── LEVEL GENERATOR ───
+// Smooth ramp to level 20: map 4x4 → 7x7, parcels 2 → 6, capacity 2 → 4, slack 3 → 0.
+function levelParams(lv) {
+  return {
+    N: Math.min(7, 4 + Math.floor((lv - 1) / 4)),
+    k: Math.min(6, 2 + Math.floor((lv - 1) / 3)),
+    C: Math.min(4, 2 + Math.floor((lv - 1) / 6)),
+    slack: lv <= 3 ? 3 : lv <= 6 ? 2 : lv <= 10 ? 1 : 0,
+  };
+}
+// Spare fuel under the Fuel setting (never negative, so fuel >= optimal always).
+function slackFor(lv, mode) {
+  const d = levelParams(lv).slack;
+  return mode === 'generous' ? Math.max(3, d + 2) : mode === 'tight' ? Math.min(1, d) : mode === 'exact' ? 0 : d;
+}
+function fuelFor(opt, lv, mode) { return opt + slackFor(lv, mode); }
+function settingsOverride(s) { return s.cap === 'auto' ? {} : { C: parseInt(s.cap, 10) }; }
+
+function gridEdges(N) {
+  const all = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const i = r * N + c;
+    if (c + 1 < N) all.push([i, i + 1]);
+    if (r + 1 < N) all.push([i, i + N]);
+  }
+  return all;
+}
+
+// Build a level object from explicit parts (also used by hand-made tests).
+function makeLevel(N, edges, start, parcels, houses, C, slack) {
+  const adj = Array.from({ length: N * N }, () => []);
+  for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }
+  adj.forEach(a => a.sort((x, y) => x - y));
+  const lvl = { N, edges, adj, start, parcels, houses, C, slack: slack || 0 };
+  const sol = solve(lvl);
+  lvl.opt = sol ? sol.cost : Infinity;
+  lvl.solution = sol ? sol.path : null;
+  lvl.fuel = lvl.opt + lvl.slack;
+  return lvl;
+}
+
+function genLevel(lv, seed, override) {
+  const p = Object.assign(levelParams(lv), override || {});
+  const rnd = mulberry32(seed >>> 0);
+  const N = p.N, n = N * N;
+  const all = shuffle(gridEdges(N), rnd);
+  // Random spanning tree (Kruskal) guarantees connectivity...
+  const par = [...Array(n).keys()];
+  const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  const edges = [], extra = [];
+  for (const [a, b] of all) {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) { par[ra] = rb; edges.push([a, b]); } else extra.push([a, b]);
+  }
+  // ...then add back some extra roads, always leaving at least one removed.
+  for (let i = 0; i < extra.length - 1; i++) if (rnd() < 0.4) edges.push(extra[i]);
+  const order = shuffle([...Array(n).keys()], rnd);
+  const start = order[0];
+  const parcels = order.slice(1, 1 + p.k);
+  const houses = order.slice(1 + p.k, 1 + 2 * p.k);
+  const lvl = makeLevel(N, edges, start, parcels, houses, p.C, p.slack);
+  lvl.level = lv; lvl.seed = seed;
+  return lvl;
+}
+function levelSig(l) {
+  return l.N + '|' + l.edges.map(e => Math.min(...e) + '-' + Math.max(...e)).sort().join(',') + '|' + l.start + '|' + l.parcels + '|' + l.houses;
+}
+// A fresh map: new seed, and never identical to the previous one.
+function freshLevel(lv, prevSig, seedFn, override) {
+  let l = null;
+  for (let i = 0; i < 25; i++) { l = genLevel(lv, seedFn(), override); if (levelSig(l) !== prevSig) return l; }
+  return l;
+}
+
+function isConnected(lvl) {
+  const n = lvl.N * lvl.N, seen = new Uint8Array(n), st = [0];
+  seen[0] = 1; let cnt = 1;
+  while (st.length) { const u = st.pop(); for (const v of lvl.adj[u]) if (!seen[v]) { seen[v] = 1; cnt++; st.push(v); } }
+  return cnt === n;
+}
+
+// ─── GAME RULES (pure) ───
+// Parcel status: 0 = waiting, 1 = carried, 2 = delivered.
+function carried(st) { let c = 0; for (const x of st) if (x === 1) c++; return c; }
+
+// Arriving at a node: drop first (frees a slot), then pick up if there is room.
+function applyArrive(lvl, st, node) {
+  const ns = st.slice();
+  for (let i = 0; i < ns.length; i++) if (ns[i] === 1 && lvl.houses[i] === node) ns[i] = 2;
+  const pi = lvl.parcels.indexOf(node);
+  if (pi >= 0 && ns[pi] === 0 && carried(ns) < lvl.C) ns[pi] = 1;
+  return ns;
+}
+
+function newState(lvl) { return { pos: lvl.start, st: lvl.parcels.map(() => 0), fuel: lvl.fuel, used: 0 }; }
+function isWin(lvl, s) { return s.st.every(x => x === 2); }
+function isFail(lvl, s) { return !isWin(lvl, s) && s.fuel <= 0; }
+function canDrive(lvl, s, node) { return s.fuel > 0 && !isWin(lvl, s) && lvl.adj[s.pos].includes(node); }
+function drive(lvl, s, node) {
+  if (!canDrive(lvl, s, node)) return null;
+  return { pos: node, st: applyArrive(lvl, s.st, node), fuel: s.fuel - 1, used: s.used + 1 };
+}
+function starsFor(used, opt) { return used === opt ? 3 : used <= opt + 2 ? 2 : 1; }
+
+// History wrapper used by the UI (and the self-test).
+function pushMove(g, node) {
+  const ns = drive(g.L, g.s, node);
+  if (!ns) return false;
+  g.hist.push(g.s); g.s = ns; return true;
+}
+function undoMove(g) { if (!g.hist.length) return false; g.s = g.hist.pop(); return true; }
+
+// ─── OPTIMAL SOLVER ───
+// Exact BFS over (vanNode, status of every parcel); each road costs 1.
+// Searching the full road graph (not just key-node distances) keeps it exact
+// even though driving over a parcel loads it automatically.
+function solve(lvl) {
+  const k = lvl.parcels.length, n = lvl.N * lvl.N, P3 = 3 ** k, size = n * P3;
+  const encSt = st => { let c = 0; for (let i = k - 1; i >= 0; i--) c = c * 3 + st[i]; return c; };
+  const decSt = c => { const st = []; for (let i = 0; i < k; i++) { st.push(c % 3); c = Math.floor(c / 3); } return st; };
+  const prev = new Int32Array(size).fill(-2);
+  const q = new Int32Array(size);
+  const s0 = lvl.start * P3 + encSt(lvl.parcels.map(() => 0));
+  prev[s0] = -1; q[0] = s0;
+  let head = 0, tail = 1, goal = -1;
+  while (head < tail && goal < 0) {
+    const key = q[head++], pos = Math.floor(key / P3), st = decSt(key % P3);
+    for (const nb of lvl.adj[pos]) {
+      const nc = encSt(applyArrive(lvl, st, nb)), nk = nb * P3 + nc;
+      if (prev[nk] !== -2) continue;
+      prev[nk] = key; q[tail++] = nk;
+      if (nc === P3 - 1) { goal = nk; break; }
+    }
+  }
+  if (goal < 0) return null;
+  const path = [];
+  for (let x = goal; x !== -1; x = prev[x]) path.push(Math.floor(x / P3));
+  path.reverse(); path.shift();
+  return { cost: path.length, path };
+}
+
+// Shortest road path between two intersections (for auto-drive).
+function bfsPath(lvl, from, to) {
+  const prev = new Int32Array(lvl.N * lvl.N).fill(-2), q = [from];
+  prev[from] = -1;
+  for (let h = 0; h < q.length; h++) {
+    const u = q[h];
+    if (u === to) break;
+    for (const v of lvl.adj[u]) if (prev[v] === -2) { prev[v] = u; q.push(v); }
+  }
+  if (prev[to] === -2) return null;
+  const path = [];
+  for (let x = to; x !== from; x = prev[x]) path.push(x);
+  return path.reverse();
+}
+
+// ─── AUDIO ───
+let actx = null, muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING || muted || actx) return;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(f, d = 0.08, type = 'sine', v = 0.05, delay = 0) {
+  if (muted || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+const sfx = {
+  move: () => beep(330, 0.05, 'triangle', 0.03),
+  pick: () => { beep(523, 0.08); beep(659, 0.1, 'sine', 0.05, 0.07); },
+  drop: () => { beep(659, 0.08); beep(784, 0.08, 'sine', 0.05, 0.07); beep(1047, 0.12, 'sine', 0.05, 0.14); },
+  bad: () => beep(150, 0.12, 'square', 0.03),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.14, 'sine', 0.05, i * 0.1)),
+  fail: () => { beep(300, 0.15, 'sawtooth', 0.03); beep(200, 0.25, 'sawtooth', 0.03, 0.15); },
+};
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), layerEl = $('layer'), vanEl = $('van'), mapEl = $('map');
+const overlayEl = $('overlay'), ovTitle = $('ovTitle'), ovStars = $('ovStars'), ovBody = $('ovBody'), ovBtn = $('ovBtn');
+const lvlEl = $('lvl'), lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), countIn = $('countIn');
+const panelEl = $('panel'), scrimEl = $('scrim'), gearBtn = $('gearBtn'), muteBtn = $('muteBtn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight, compact = isCompact(vw, vh), wide = isWide(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', wide);
+  if (wide && drawerOpen) closeDrawer();
+  const cs = getComputedStyle(document.body);
+  const uw = vw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const uh = vh - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  // measured fresh every time (twice: row heights can change with the width)
+  for (let pass = 0; pass < 2; pass++) {
+    const reserved = compact ? 0 : (appEl.offsetHeight - boardEl.offsetHeight) || RESERVED;
+    document.documentElement.style.setProperty('--side', computeSide(uw, uh, reserved, compact, wide) + 'px');
+  }
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+// The SVG viewBox scales with the board, so drawing never needs measuring.
+function spacing() { return 80 / (L.N - 1); }
+function xy(i) { const sp = spacing(); return [10 + (i % L.N) * sp, 10 + Math.floor(i / L.N) * sp]; }
+
+function houseSvg(x, y, s, col, label) {
+  return `<g class="pin" style="--pc:${col}"><path d="M${x - s} ${y + s}L${x + s} ${y + s}L${x + s} ${y - s * 0.15}L${x} ${y - s * 1.05}L${x - s} ${y - s * 0.15}Z" fill="${col}" stroke="rgba(255,255,255,0.85)" stroke-width="0.5" stroke-linejoin="round"/></g>` +
+    `<text x="${x}" y="${y + s * 0.62}" font-size="${s * 1.05}" text-anchor="middle" fill="${INK}" font-weight="800">${label}</text>`;
+}
+function parcelSvg(x, y, s, col, label) {
+  return `<g class="pin" style="--pc:${col}"><rect x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" rx="1.2" fill="${col}" stroke="rgba(255,255,255,0.85)" stroke-width="0.5"/></g>` +
+    `<line x1="${x - s}" y1="${y - s * 0.55}" x2="${x + s}" y2="${y - s * 0.55}" stroke="${INK}" stroke-width="0.5" opacity="0.35"/>` +
+    `<text x="${x}" y="${y + s * 0.62}" font-size="${s * 1.1}" text-anchor="middle" fill="${INK}" font-weight="800">${label}</text>`;
+}
+
+function render() {
+  const s = game.s, sp = spacing(), N = L.N, ic = Math.min(4.2, sp * 0.27);
+  let h = '';
+  for (let r = 0; r < N - 1; r++) for (let c = 0; c < N - 1; c++)
+    h += `<rect x="${10 + c * sp + 2.6}" y="${10 + r * sp + 2.6}" width="${sp - 5.2}" height="${sp - 5.2}" rx="2" fill="rgba(130,150,230,.08)"/>`;
+  for (const [a, b] of L.edges) {
+    const [x1, y1] = xy(a), [x2, y2] = xy(b);
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2f3c72" stroke-width="3.2" stroke-linecap="round"/>`;
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(200,212,255,0.6)" stroke-width="0.35" stroke-dasharray="1.2 1.2"/>`;
+  }
+  for (let i = 0; i < N * N; i++) { const [x, y] = xy(i); h += `<circle cx="${x}" cy="${y}" r="1.5" fill="#6474b8"/>`; }
+  if (phase === 'play' && !isWin(L, s) && s.fuel > 0)
+    for (const nb of L.adj[s.pos]) { const [x, y] = xy(nb); h += `<circle cx="${x}" cy="${y}" r="${ic + 1.6}" fill="none" stroke="${ACC}" stroke-width="0.6" stroke-dasharray="1.4 1"/>`; }
+  L.houses.forEach((hn, i) => { const [x, y] = xy(hn); h += houseSvg(x, y, ic, PCOL[i], s.st[i] === 2 ? '✓' : i + 1); });
+  L.parcels.forEach((pn, i) => { if (s.st[i] === 0) { const [x, y] = xy(pn); h += parcelSvg(x, y, ic * 0.85, PCOL[i], i + 1); } });
+  layerEl.innerHTML = h;
+  placeVan(false);
+  // HUD
+  lvlEl.textContent = 'Lv ' + lvNum;
+  $('parInfo').textContent = 'Par ' + L.opt;
+  $('fuelInfo').textContent = '⛽ ' + s.fuel;
+  let sl = '';
+  const held = []; s.st.forEach((x, i) => { if (x === 1) held.push(i); });
+  for (let j = 0; j < L.C; j++) {
+    const i = held[j];
+    sl += i === undefined ? '<span class="slot"></span>' : `<span class="slot" style="background:${PCOL[i]}">${i + 1}</span>`;
+  }
+  $('slots').innerHTML = sl;
+  $('slots').setAttribute('aria-label', `Carrying ${held.length} of ${L.C}`);
+  const badge = vanEl.querySelector('.badge');
+  if (badge) {
+    badge.style.display = settings.showCount && held.length ? '' : 'none';
+    badge.querySelector('text').textContent = held.length + '/' + L.C;
+  }
+  $('undoBtn').disabled = !game.hist.length;
+  updateScore();
+}
+
+// Van movement: requestAnimationFrame tween of an SVG transform.
+let vanXY = null, vanRaf = null;
+function setVanTransform() { vanEl.setAttribute('transform', `translate(${vanXY[0].toFixed(2)} ${vanXY[1].toFixed(2)})`); }
+function placeVan(instant) {
+  const [x, y] = xy(game.s.pos), off = spacing() * 0.16, to = [x - off, y - off];
+  if (!vanEl.firstChild) vanEl.innerHTML = `<circle r="4" fill="#e8ecff" stroke="${ACC}" stroke-width="0.7"/><text y="2.1" font-size="5.6" text-anchor="middle">🚚</text>` +
+    `<g class="badge" transform="translate(4.2 -3.6)"><rect x="-3" y="-2.2" width="6" height="4.4" rx="2.2" fill="${ACC}"/><text y="1.15" font-size="3" text-anchor="middle" fill="${INK}" font-weight="800"></text></g>`;
+  if (vanRaf) { cancelAnimationFrame(vanRaf); vanRaf = null; }
+  const dur = SPEEDS[settings.speed].tween;
+  if (instant || !vanXY || !dur) { vanXY = to; setVanTransform(); return; }
+  const from = vanXY.slice(), t0 = performance.now();
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2;
+    vanXY = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+    setVanTransform();
+    vanRaf = k < 1 ? requestAnimationFrame(tick) : null;
+  };
+  vanRaf = requestAnimationFrame(tick);
+}
+
+// Nearest-intersection hit test: each junction owns its whole surrounding cell,
+// so tap targets stay large on phones whatever the dot size.
+function nodeAt(clientX, clientY) {
+  const r = mapEl.getBoundingClientRect(), sp = spacing();
+  const ux = (clientX - r.left) / r.width * 100, uy = (clientY - r.top) / r.height * 100;
+  const c = Math.max(0, Math.min(L.N - 1, Math.round((ux - 10) / sp)));
+  const rr = Math.max(0, Math.min(L.N - 1, Math.round((uy - 10) / sp)));
+  return rr * L.N + c;
+}
+
+function updateScore() {
+  $('score').textContent = score;
+  if (score > best) commitBest();
+  $('best').textContent = Math.max(best, score);
+}
+function bumpLevel(change) {
+  lvlEl.classList.remove('bump-up', 'bump-down');
+  void lvlEl.offsetWidth;                        // restart the CSS animation
+  lvlEl.classList.add(change >= 0 ? 'bump-up' : 'bump-down');
+}
+
+// ─── OVERLAYS ───
+let ovOpen = false, ovPrimary = null;
+function showOverlay(kind, title, stars, body, btn, fn) {
+  overlayEl.className = 'overlay show' + (kind === 'win' ? ' win' : '');
+  ovTitle.textContent = title; ovStars.textContent = stars; ovBody.innerHTML = body;
+  ovBtn.textContent = btn; ovPrimary = fn;
+  ovOpen = true;
+}
+function hideOverlay() { overlayEl.className = 'overlay'; ovOpen = false; }
+
+function showStart() {
+  phase = 'start';
+  showOverlay('start', 'Drop Route', '',
+    'Tap a neighbouring junction to drive one road (⛽ −1); tap farther to auto-drive.<br>Drive over a numbered box to load it (if a slot is free).<br>Reach the house with the same number and colour to deliver.<br>⚙ Settings: level, fuel, capacity, speed.',
+    'Start · Level ' + settings.level, () => newGame());
+}
+
+// ─── LEVEL FLOW ───
+function clearAnim() { if (animTimer) clearTimeout(animTimer); animTimer = null; queue = []; busy = false; }
+
+function startLevel(n) {
+  clearAnim();
+  const prev = lvNum;
+  lvNum = Math.max(1, n);
+  L = freshLevel(lvNum, lastSig, randomSeed, settingsOverride(settings));
+  lastSig = levelSig(L);
+  L.fuel = fuelFor(L.opt, lvNum, settings.fuel);
+  game = { L, s: newState(L), hist: [] };
+  commitLevel(lvNum);
+  phase = 'play';
+  hideOverlay();
+  render();
+  placeVan(true);
+  bumpLevel(lvNum - prev);
+}
+
+// New Game: fresh score at the chosen start level; best and progress are re-read, never lowered.
+function resetGame() {
+  clearAnim();
+  score = 0;
+  best = Math.max(best, readBest());
+  savedLv = Math.max(savedLv, readLevel());
+}
+function newGame() { closeDrawer(); resetGame(); startLevel(settings.level); }
+
+function restartLevel() {
+  if (!game || phase === 'start') return;
+  clearAnim();
+  L.fuel = fuelFor(L.opt, lvNum, settings.fuel);
+  game = { L, s: newState(L), hist: [] };
+  phase = 'play';
+  hideOverlay();
+  render();
+  placeVan(true);
+}
+
+function undo() {
+  if (phase !== 'play' || busy || ovOpen) return;
+  if (undoMove(game)) { sfx.move(); render(); }
+}
+
+function tap(n) {
+  if (phase !== 'play' || busy || ovOpen || drawerOpen) return;
+  const s = game.s;
+  if (n === s.pos) return;
+  const path = L.adj[s.pos].includes(n) ? [n] : bfsPath(L, s.pos, n);
+  if (!path || !path.length) { sfx.bad(); return; }
+  queue = path; busy = true;
+  stepNext();
+}
+
+function stepNext() {
+  animTimer = null;
+  const n = queue.shift(), before = game.s.st;
+  if (n === undefined || !pushMove(game, n)) { queue = []; busy = false; return; }
+  const after = game.s.st;
+  if (after.some((x, i) => x === 2 && before[i] !== 2)) sfx.drop();
+  else if (after.some((x, i) => x === 1 && before[i] === 0)) sfx.pick();
+  else sfx.move();
+  render();
+  const step = SPEEDS[settings.speed].step;
+  if (isWin(L, game.s)) { queue = []; animTimer = setTimeout(winLevel, step + 200); return; }
+  if (isFail(L, game.s)) { queue = []; animTimer = setTimeout(failLevel, step + 200); return; }
+  if (queue.length) animTimer = setTimeout(stepNext, step);
+  else animTimer = setTimeout(() => { animTimer = null; busy = false; }, Math.min(120, step));
+}
+
+function winLevel() {
+  animTimer = null; busy = false; phase = 'won';
+  const used = game.s.used, st = starsFor(used, L.opt), pts = BASE * st * lvNum;
+  score += pts;
+  commitBest();
+  commitLevel(lvNum + 1);
+  render(); sfx.win();
+  showOverlay('win', 'Delivered!', '★'.repeat(st) + '☆'.repeat(3 - st),
+    `Fuel used ${used} (best possible ${L.opt})<br>Level score +${pts}`, `Next: Level ${lvNum + 1}`, () => startLevel(lvNum + 1));
+}
+
+function failLevel() {
+  animTimer = null; busy = false; phase = 'failed';
+  const left = game.s.st.filter(x => x !== 2).length;
+  render(); sfx.fail();
+  showOverlay('fail', 'Out of fuel', '', `${left} parcel${left > 1 ? 's' : ''} still to deliver.<br>Best possible route uses ${L.opt} roads.`,
+    'Retry level', restartLevel);
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) commitAll(); });
+window.addEventListener('pagehide', commitAll);
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.level;
+  lvlVal.textContent = settings.level;
+  countIn.checked = settings.showCount;
+  panelEl.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => {
+    const on = settings[seg.dataset.key] === b.dataset.v;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  }));
+}
+function openDrawer() { drawerOpen = true; panelEl.classList.add('open'); scrimEl.classList.add('show'); }
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false; panelEl.classList.remove('open'); scrimEl.classList.remove('show');
+}
+lvlIn.addEventListener('input', () => {
+  settings = sanitizeSettings(Object.assign({}, settings, { level: lvlIn.value }));
+  lvlVal.textContent = settings.level;
+  saveSettings();
+  if (phase === 'start') { showStart(); return; }
+  startLevel(settings.level);       // jump: a fresh map of that level
+});
+countIn.addEventListener('change', () => { settings.showCount = countIn.checked; saveSettings(); if (game) render(); });
+panelEl.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings = sanitizeSettings(Object.assign({}, settings, { [seg.dataset.key]: b.dataset.v }));
+  saveSettings(); renderPanel(); b.blur();
+  const untouched = phase === 'play' && game && !game.hist.length && !busy;
+  if (seg.dataset.key === 'fuel' && untouched) restartLevel();
+  if (seg.dataset.key === 'cap' && untouched) startLevel(lvNum);
+}));
+$('newBoardBtn').addEventListener('click', () => {
+  $('newBoardBtn').blur(); closeDrawer();
+  if (phase === 'start') newGame(); else startLevel(lvNum);
+});
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+$('panelClose').addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT ───
+mapEl.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (e.button > 0) return;
+  e.preventDefault();
+  tap(nodeAt(e.clientX, e.clientY));
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;          // let the slider/checkbox use the keys
+  if (drawerOpen) return;
+  ensureAudio();
+  if (ovOpen) {
+    if ((e.key === 'Enter' || e.key === ' ') && ovPrimary) {
+      e.preventDefault();
+      if (document.activeElement) document.activeElement.blur();
+      ovPrimary();
+    }
+    return;
+  }
+  if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') { e.preventDefault(); undo(); }
+  else if ((e.key === 'r' || e.key === 'R') && !busy) restartLevel();
+});
+
+// ─── BUTTONS ───
+$('newGameBtn').addEventListener('click', () => { ensureAudio(); $('newGameBtn').blur(); newGame(); });
+$('undoBtn').addEventListener('click', () => { ensureAudio(); undo(); });
+$('restartBtn').addEventListener('click', () => { ensureAudio(); if (!busy && !ovOpen) restartLevel(); });
+ovBtn.addEventListener('click', () => { ensureAudio(); ovBtn.blur(); if (ovOpen && ovPrimary) ovPrimary(); });
+function updateMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound'); }
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); if (!muted) ensureAudio(); updateMute(); muteBtn.blur(); });
+
+// ─── SELF-TEST ───
+function runSelfTest() {
+  const res = [];
+  const ck = (name, fn) => {
+    let ok = false;
+    try { ok = !!fn(); } catch (e) { name += ' (' + e.message + ')'; }
+    res.push((ok ? 'ok   ' : 'FAIL ') + name);
+  };
+  const levels = [];
+  let maxGenMs = 0;
+  for (let lv = 1; lv <= 20; lv++) for (let sd = 1; sd <= 3; sd++) {
+    const t0 = performance.now();
+    levels.push(genLevel(lv, sd * 7919 + lv, sd === 3 ? { C: 4 } : undefined));
+    maxGenMs = Math.max(maxGenMs, performance.now() - t0);
+  }
+
+  // generator & solver
+  ck('generator: graphs connected, some roads removed, distinct spots', () => levels.every(l => {
+    const spots = new Set([l.start, ...l.parcels, ...l.houses]);
+    return isConnected(l) && l.edges.length < gridEdges(l.N).length && spots.size === 1 + 2 * l.parcels.length;
+  }));
+  ck('generator: solvable, fuel = optimal + slack >= optimal', () => levels.every(l =>
+    Number.isFinite(l.opt) && l.opt > 0 && l.fuel >= l.opt && l.fuel === l.opt + levelParams(l.level).slack));
+  ck('difficulty ramps smoothly to level 20 (map, parcels, capacity, slack)', () => {
+    const a = levelParams(1), b = levelParams(20);
+    for (let lv = 2; lv <= 20; lv++) {
+      const p = levelParams(lv - 1), q = levelParams(lv);
+      if (q.N < p.N || q.k < p.k || q.C < p.C || q.slack > p.slack || q.N - p.N > 1 || q.k - p.k > 1) return false;
+    }
+    return a.N === 4 && a.k === 2 && a.slack === 3 && b.N === 7 && b.k === 6 && b.C === 4 && b.slack === 0;
+  });
+  ck('generation under 100 ms per level up to level 20 (max ' + maxGenMs.toFixed(1) + ' ms)', () => maxGenMs < 100);
+  ck('no identical consecutive maps (incl. forced repeat seed)', () => {
+    const seeds = [5, 5, 5, 9]; let i = 0, prev = '';
+    const fn = () => seeds[Math.min(i++, seeds.length - 1)];
+    const a = freshLevel(3, prev, fn); prev = levelSig(a);
+    const b = freshLevel(3, prev, fn);
+    if (levelSig(b) === prev) return false;
+    const rnd = mulberry32(77); prev = '';
+    for (let k = 0; k < 30; k++) { const l = freshLevel(1 + (k % 6), prev, () => (rnd() * 4294967296) >>> 0); if (levelSig(l) === prev) return false; prev = levelSig(l); }
+    return true;
+  });
+
+  // Brute force: iterative deepening over raw moves, using the same rules.
+  const brute = (l, maxD) => {
+    const dfs = (pos, st, d) => {
+      if (st.every(x => x === 2)) return true;
+      if (d === 0) return false;
+      for (const nb of l.adj[pos]) if (dfs(nb, applyArrive(l, st, nb), d - 1)) return true;
+      return false;
+    };
+    for (let d = 0; d <= maxD; d++) if (dfs(l.start, l.parcels.map(() => 0), d)) return d;
+    return -1;
+  };
+  ck('solver matches brute-force search (8 small seeded cases)', () => {
+    for (let sd = 1; sd <= 8; sd++) {
+      const l = genLevel(1, sd * 101, { N: 3, k: sd <= 4 ? 2 : 3, C: sd % 2 ? 1 : 2, slack: 0 });
+      if (brute(l, l.opt + 1) !== l.opt) return false;
+    }
+    return true;
+  });
+
+  // Hand-made: 0-1-2-5-8 line, capacity 1, parcels at 1 and 2, houses at 8 and 5.
+  const hm = makeLevel(3, [[0, 1], [1, 2], [2, 5], [5, 8]], 0, [1, 2], [8, 5], 1, 0);
+  ck('hand-made case: optimal cost 7', () => hm.opt === 7);
+  ck('full van passes a parcel without loading it', () => {
+    const g = { L: hm, s: newState(hm), hist: [] };
+    pushMove(g, 1); pushMove(g, 2);
+    return g.s.st[0] === 1 && g.s.st[1] === 0 && carried(g.s.st) === 1;
+  });
+  ck('capacity never exceeded (random play, 40 levels)', () => {
+    const rnd = mulberry32(99);
+    for (const l of levels.slice(20)) {
+      const g = { L: l, s: newState(l), hist: [] };
+      g.s.fuel = 400;
+      for (let m = 0; m < 300 && !isWin(l, g.s); m++) {
+        const nb = l.adj[g.s.pos];
+        pushMove(g, nb[Math.floor(rnd() * nb.length)]);
+        if (carried(g.s.st) > l.C) return false;
+      }
+    }
+    return true;
+  });
+  ck('undo restores the exact previous state', () => {
+    const l = levels[20], g = { L: l, s: newState(l), hist: [] }, snaps = [], rnd = mulberry32(5);
+    for (let m = 0; m < 12 && g.s.fuel > 0 && !isWin(l, g.s); m++) {
+      snaps.push(JSON.stringify(g.s));
+      const nb = l.adj[g.s.pos];
+      pushMove(g, nb[Math.floor(rnd() * nb.length)]);
+    }
+    while (snaps.length) { undoMove(g); if (JSON.stringify(g.s) !== snaps.pop()) return false; }
+    return !undoMove(g) && g.hist.length === 0;
+  });
+  ck('optimal route wins with 3 stars; win detection', () => levels.every(l => {
+    const g = { L: l, s: newState(l), hist: [] };
+    if (isWin(l, g.s) || isFail(l, g.s)) return false;
+    for (const n of l.solution) if (!pushMove(g, n)) return false;
+    return isWin(l, g.s) && !isFail(l, g.s) && g.s.used === l.opt && starsFor(g.s.used, l.opt) === 3 && drive(l, g.s, l.adj[g.s.pos][0]) === null;
+  }));
+  ck('fuel exhaustion is detected as failure; star thresholds', () => {
+    const g = { L: hm, s: newState(hm), hist: [] };
+    g.s.fuel = 2; pushMove(g, 1); pushMove(g, 2);
+    return isFail(hm, g.s) && !pushMove(g, 5) && starsFor(9, 7) === 2 && starsFor(10, 7) === 1;
+  });
+  ck('auto-drive path follows roads to the target', () => {
+    const l = levels[30], p = bfsPath(l, l.start, l.houses[0]);
+    let cur = l.start;
+    for (const n of p) { if (!l.adj[cur].includes(n)) return false; cur = n; }
+    return cur === l.houses[0];
+  });
+
+  // settings
+  ck('fuel option never below optimal; Generous >= Normal >= Tight >= Exact = optimal', () => {
+    for (let lv = 1; lv <= 25; lv++) for (const opt of [3, 9, 20]) {
+      const f = m => fuelFor(opt, lv, m);
+      if (FUELS.some(m => f(m) < opt)) return false;
+      if (f('exact') !== opt || f('normal') !== opt + levelParams(lv).slack) return false;
+      if (!(f('generous') >= f('normal') && f('normal') >= f('tight') && f('tight') >= f('exact') && f('generous') >= opt + 3)) return false;
+    }
+    return true;
+  });
+  ck('capacity setting overrides the van size', () => ['2', '3', '4'].every(c => {
+    const l = freshLevel(12, '', mulberry32(+c), settingsOverride(sanitizeSettings({ cap: c })));
+    return l.C === +c && Number.isFinite(l.opt);
+  }) && genLevel(12, 3, settingsOverride(sanitizeSettings({ cap: 'auto' }))).C === levelParams(12).C);
+  ck('settings sanitised / kept when valid', () => {
+    const a = sanitizeSettings({ level: 500, fuel: 'lots', cap: 9, speed: 'warp', showCount: 'no' });
+    const b = sanitizeSettings({ level: 7, fuel: 'exact', cap: 3, speed: 'instant', showCount: false });
+    const c = sanitizeSettings(null), d = sanitizeSettings({ speed: 'toString', level: -3 });
+    return a.level === 1 && a.fuel === 'normal' && a.cap === 'auto' && a.speed === 'normal' && a.showCount === true &&
+      b.level === 7 && b.fuel === 'exact' && b.cap === '3' && b.speed === 'instant' && b.showCount === false &&
+      c.level === 1 && d.speed === 'normal' && d.level === 1;
+  });
+
+  // layout
+  ck('wide/compact sizing fits 360x640, 390x844, 640x360, 740x360, 844x390, 768x1024, 1024x768, 1440x900', () => {
+    const fits = (W, H) => {
+      const vw = W - 16, vh = H - 16, c = isCompact(W, H), w = isWide(W, H), s = computeSide(vw, vh, RESERVED, c, w);
+      if (c) return s <= vh && s + 284 <= vw && s >= 200;
+      return s <= vw - (w ? 248 : 0) && s + RESERVED <= vh && s >= 200;
+    };
+    return [[360, 640], [390, 844], [640, 360], [740, 360], [844, 390], [768, 1024], [1024, 768], [1440, 900]].every(([a, b]) => fits(a, b)) &&
+      !isWide(360, 640) && isCompact(640, 360) && !isWide(740, 360) && isWide(1440, 900) && isWide(768, 1024) &&
+      computeSide(1424, 884, RESERVED, false, true) === 480;
+  });
+
+  // UI: slider jump, best/level persistence (self-test keys only)
+  const canStore = storageWorks();
+  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(LEVEL_KEY); } catch (e) {}
+  best = 0; savedLv = 1; score = 0;
+  newGame();
+  ck('level slider regenerates a level of that difficulty and updates the HUD', () => {
+    const sig0 = lastSig;
+    lvlIn.value = '9'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    return lvNum === 9 && L.level === 9 && settings.level === 9 && lvlEl.textContent === 'Lv 9' && $('parInfo').textContent === 'Par ' + L.opt &&
+      isConnected(L) && L.fuel >= L.opt && L.N === levelParams(9).N && L.parcels.length === levelParams(9).k && lastSig !== sig0 && phase === 'play';
+  });
+  ck('best and highest level saved immediately on level clear', () => {
+    for (const n of L.solution) pushMove(game, n);
+    clearAnim(); winLevel();
+    return score === BASE * 3 * 9 && ovBtn.textContent === 'Next: Level 10' && (!canStore || (readBest() === score && readLevel() === 10));
+  });
+  ck('best never lowered by Restart / New Game; Next level is a new map', () => {
+    const b = score, sig = lastSig;
+    ovPrimary();                          // Next level
+    const nextOk = lvNum === 10 && lastSig !== sig;
+    restartLevel();
+    settings.level = 1; newGame();
+    commitAll();
+    return nextOk && score === 0 && best === b && $('best').textContent === String(b) && savedLv >= 10 && (!canStore || (readBest() === b && readLevel() === 10));
+  });
+  ck('settings are not persisted in test mode', () => load(SETTINGS_KEY, null) === null);
+  try { localStorage.removeItem(BEST_KEY); localStorage.removeItem(LEVEL_KEY); } catch (e) {}
+  clearAnim();
+  settings = sanitizeSettings({}); best = 0; savedLv = 1; score = 0;
+  renderPanel(); render(); showStart();
+  ck('no audio started; no pending timers; test keys removed', () => actx === null && animTimer === null && load(BEST_KEY, null) === null);
+
+  const pass = res.filter(r => r.startsWith('ok')).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${res.length}\n` + res.join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+best = readBest();
+savedLv = readLevel();
+updateMute();
+renderPanel();
+$('storeWarn').classList.toggle('show', !storageWorks());
+layout();
+L = genLevel(settings.level, randomSeed(), settingsOverride(settings));
+lastSig = levelSig(L);
+game = { L, s: newState(L), hist: [] };
+render(); placeVan(true);
+showStart();
+if (new URLSearchParams(location.search).has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>

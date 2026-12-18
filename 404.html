@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<title>Page not found · Brain Games</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body { display: grid; place-items: center; text-align: center; padding: 24px; font-family: system-ui, sans-serif; background: #0b0f1e; color: #e8ecff; }
+.code { font-size: clamp(72px, 22vw, 160px); font-weight: 900; line-height: 1; }
+p { color: #9aa3c7; margin: 10px 0 22px; font-size: 16px; }
+.btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; font-size: 16px; text-decoration: none; }
+</style>
+<link rel="stylesheet" href="theme.css">
+<style>
+.code { background: linear-gradient(95deg, var(--c-speed), var(--c-memory), var(--c-flexibility));
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 24px rgba(232, 121, 249, .4)); }
+</style>
+</head>
+<body data-cat="memory">
+<main>
+  <div class="code">404</div>
+  <p>That page slipped our memory.</p>
+  <a class="btn" id="home" href="./">← Back to all games</a>
+</main>
+<script>
+// GitHub Pages serves this file for any missing path, possibly from a deeper folder.
+// Point the link at the site's folder (the first path segment for a project site).
+try {
+  var seg = location.pathname.split('/').filter(Boolean);
+  if (location.hostname.endsWith('github.io') && seg.length) document.getElementById('home').href = '/' + seg[0] + '/';
+} catch (e) {}
+</script>
+</body>
+</html>

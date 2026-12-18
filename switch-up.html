@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Switch Up</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 420px, calc(100vh - 300px)); --w: min(92vw, 420px); --anim: 120ms; }
+@supports (height: 100dvh) { :root { --side: min(92vw, 420px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--w);
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+
+.scores { display: flex; gap: 8px; }
+
+.score-box {
+  padding: 4px 12px;
+  text-align: center;
+  min-width: 62px;
+}
+
+.score-box .label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); }
+
+.subtitle {
+  width: var(--w);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  padding: 8px 16px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* ─── HUD: level + timer + multiplier ─── */
+.hud { width: var(--w); display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.timer { flex: 1; height: 10px; border-radius: 5px; overflow: hidden; }
+.timer > div { height: 100%; transform-origin: left center; will-change: transform; }
+.chip {
+  font-size: 14px; padding: 2px 10px; min-width: 44px; text-align: center; transition: background 0.15s, color 0.15s;
+}
+.chip.hot { background: var(--accent, #fbbf24); color: var(--accent-ink, #061018); text-shadow: none;
+  box-shadow: 0 0 0 1px var(--accent, #fbbf24), 0 0 14px rgba(var(--accent-rgb, 251, 191, 36), 0.6); }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+/* ─── BOARD ─── */
+.board {
+  position: relative;
+  width: var(--side);
+  height: var(--side);
+  padding: 8px;
+  touch-action: none;
+  transition: box-shadow 0.12s;
+  --cf: 40px;
+}
+.board.ok  { box-shadow: 0 0 0 3px var(--good, #34d399), 0 0 30px rgba(var(--good-rgb, 52, 211, 153), 0.55); }
+.board.bad { box-shadow: 0 0 0 3px var(--bad, #f87171), 0 0 30px rgba(var(--bad-rgb, 248, 113, 113), 0.55); }
+
+.regions { position: absolute; inset: 8px; display: grid; gap: 8px; }
+.regions.classic { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.regions.quad { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+/* each rule region gets its own neon hue (--rc), kept clearly apart from each other */
+.region { --rc: 154, 163, 199; position: relative; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(160deg, rgba(var(--rc), 0.16), rgba(var(--rc), 0.05));
+  box-shadow: inset 0 0 0 1px rgba(var(--rc), 0.35); }
+.region.r0 { --rc: 255, 159, 28; }
+.region.r1 { --rc: 77, 163, 255; }
+.region.r2 { --rc: 62, 224, 122; }
+.region.r3 { --rc: 232, 121, 249; }
+.rlabel {
+  position: absolute; left: 8px; top: 5px; right: 8px;
+  font-size: clamp(10px, 3.2vw, 13px); font-weight: 800; color: rgb(var(--rc));
+  text-shadow: 0 0 8px rgba(var(--rc), 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: opacity 0.15s;
+}
+/* high levels: labels fade out a few seconds into each trial (an error brings them back) */
+.regions.fade .rlabel { opacity: 0.08; transition: opacity 0.8s ease 2.5s; }
+.region .ring { position: absolute; inset: 0; border: 2px solid rgb(var(--rc)); border-radius: 10px; opacity: 0; transition: opacity 0.1s;
+  box-shadow: inset 0 0 22px rgba(var(--rc), 0.45), 0 0 14px rgba(var(--rc), 0.5); }
+.region.active .ring { opacity: 1; }
+
+.card {
+  position: absolute; left: 50%; top: 56%;
+  background: linear-gradient(160deg, #232c52, #151b33); color: var(--text, #e8ecff); border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 8px 20px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+  font-size: var(--cf); font-weight: 800; letter-spacing: 2px; line-height: 1; white-space: nowrap;
+  padding: 0.18em 0.4em; font-variant-numeric: tabular-nums;
+  transform: translate(-50%, -50%) scale(1); transition: transform var(--anim) ease-out, opacity var(--anim);
+  will-change: transform;
+}
+.card.enter { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+.card .fl { font-size: 0.62em; color: var(--muted, #9aa3c7); text-shadow: none; font-weight: 700; vertical-align: middle; }
+
+.mark {
+  position: absolute; right: 14px; top: 8px; font-size: clamp(26px, 9vw, 40px); font-weight: 800; z-index: 5;
+  opacity: 0; transition: opacity 0.1s; pointer-events: none;
+}
+.mark.show { opacity: 1; }
+.mark.ok  { color: var(--good, #34d399); text-shadow: 0 0 14px rgba(var(--good-rgb, 52, 211, 153), 0.8); }
+.mark.bad { color: var(--bad, #f87171); text-shadow: 0 0 14px rgba(var(--bad-rgb, 248, 113, 113), 0.8); }
+
+/* ─── OVERLAY ─── */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  z-index: 100;
+  overflow: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay .text { font-size: clamp(20px, 6vw, 32px); font-weight: 800; margin-bottom: 6px; }
+.overlay .count { font-size: clamp(48px, 16vw, 84px); font-weight: 800; }
+.overlay .how { font-size: clamp(11px, 3.3vw, 13px); line-height: 1.45; margin-bottom: 8px; color: var(--muted, #9aa3c7); }
+.overlay .modes { display: flex; gap: 6px; margin-bottom: 8px; }
+.overlay .modes .btn { padding: 6px 14px; background: var(--raised, #1c2440); color: var(--muted, #9aa3c7); box-shadow: 0 0 0 1px var(--line, #2a3458); }
+.overlay .modes .btn.active { background: rgba(var(--accent-rgb, 251, 191, 36), 0.16); color: var(--accent, #fbbf24);
+  box-shadow: 0 0 0 1px var(--accent, #fbbf24), 0 0 14px rgba(var(--accent-rgb, 251, 191, 36), 0.3); }
+.overlay .stats { display: grid; grid-template-columns: auto auto; gap: 1px 16px; font-size: clamp(12px, 3.5vw, 15px); margin-bottom: 8px; text-align: left; color: var(--muted, #9aa3c7); }
+.overlay .stats b { color: var(--text, #e8ecff); text-align: right; }
+
+/* ─── ANSWER BUTTONS & FOOTER ─── */
+.answers { width: var(--w); display: flex; gap: 8px; margin-top: 10px; }
+.answers .btn { flex: 1; min-height: 52px; padding: 8px 4px; font-size: clamp(13px, 4vw, 16px); }
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; }
+.footer .btn { padding: 0 12px; font-size: 16px; }
+
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel {
+  width: 230px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg.two { grid-template-columns: repeat(2, 1fr); }
+.seg button {
+  min-height: 44px; border: none;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+}
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; }
+.panel .hint { font-size: 11px; line-height: 1.45; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300;
+  width: min(290px, 86vw);
+  border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+           calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 251, 191, 36), 0.35);
+  transform: translateX(105%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app {
+  display: grid;
+  grid-template-columns: var(--side) minmax(200px, 250px);
+  column-gap: 14px;
+  align-items: center;
+  align-content: center;
+}
+body.compact .board { grid-column: 1; grid-row: 1 / span 6; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .answers, body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 3px 0; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+body.compact .subtitle .msg { display: none; }
+body.compact .subtitle { justify-content: flex-end; }
+body.compact .answers .btn { min-height: 48px; font-size: 13px; }
+body.compact .panel { gap: 4px; }
+body.compact .panel .hint { display: none; }
+body.compact .panel .lab { margin-top: 0; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it sets the look -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="flexibility">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Switch Up</div>
+  <div class="scores">
+    <div class="score-box">
+      <div class="label">Score</div>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="label">Best</div>
+      <div class="value" id="best">0</div>
+    </div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg" id="msg">The card's region decides the question</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <div class="timer"><div id="timerFill"></div></div>
+  <div class="chip" id="mult" title="Streak multiplier">x1</div>
+</div>
+
+<div class="board" id="board">
+  <div class="regions" id="regions"></div>
+  <div class="mark" id="mark"></div>
+  <div class="overlay" id="overlay"></div>
+</div>
+
+<div class="answers" id="answers">
+  <button class="btn" data-r="no">← No</button>
+  <button class="btn" data-r="yes">Yes →</button>
+</div>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Mode</span></div>
+  <div class="seg two" id="modeSeg">
+    <button data-mode="classic">Classic</button>
+    <button data-mode="quad">Quad</button>
+  </div>
+
+  <div class="lab"><span>Level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="12" step="1" value="1" aria-label="Level">
+
+  <div class="lab"><span>Speed</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <div class="lab"><span>Round length</span></div>
+  <div class="seg" id="roundSeg">
+    <button data-round="30">30s</button>
+    <button data-round="45">45s</button>
+    <button data-round="60">60s</button>
+    <button data-round="90">90s</button>
+  </div>
+
+  <p class="hint">Level sets where you start and applies from the next card. With auto level-up on, 4 correct in a row moves you up and 2 misses in a row move you down. Higher levels switch questions more often and give less time; from level 6 the card jumps around its region, from 7 the pair may be flipped (7K), from 8 the labels fade, and from 9 distractor characters sit next to the pair. A mode change applies from the next game.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'switch-up';
+const MAX_LEVEL = 12;
+const BASE = 50;
+const RESERVED = 300;    // fallback px height of everything except the board (portrait)
+const SPEEDS = { slow: 0.75, normal: 1, fast: 1.35, turbo: 1.7 };
+const ROUNDS = [30, 45, 60, 90];
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+function bestKey(m) { return (TESTING ? 'brain.__selftest.' : 'brain.') + SLUG + '.' + m + '.best'; }
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+const VOWELS = 'AEIOU', CONSONANTS = 'BCDFGHJKLMNPQRSTVWXZ';      // no Y (ambiguous)
+const A_M = 'ABCDEFGHIJKLM', N_Z = 'NOPQRSTUVWXZ';
+const NUMBERS = [1, 2, 3, 4, 6, 7, 8, 9];                          // 5 excluded
+const QTYPES = {
+  even:  { label: '🔢 Number even?',    test: (l, n) => n % 2 === 0 },
+  vowel: { label: '🔤 Letter a vowel?', test: (l, n) => VOWELS.includes(l) },
+  gt5:   { label: '🔢 Number > 5?',     test: (l, n) => n > 5 },
+  am:    { label: '🔤 Letter in A–M?',  test: (l, n) => A_M.includes(l) },
+};
+const MODES = {
+  classic: {
+    label: 'Classic', regions: ['even', 'vowel'],
+    how: ['A letter+number card appears in a region.', 'Top: is the <b>number even</b>? Bottom: is the <b>letter a vowel</b>?', '→ / L / swipe right = Yes · ← / A / swipe left = No', '⚙ Settings: level, speed, round length.'],
+  },
+  quad: {
+    label: 'Quad', regions: ['even', 'vowel', 'gt5', 'am'],
+    how: ['Four regions, four questions.', 'TL number even? · TR letter a vowel?', 'BL number > 5? · BR letter in A–M?', '→ / L / swipe right = Yes · ← / A / swipe left = No'],
+  },
+};
+const KEYS = { ArrowRight: 'yes', l: 'yes', L: 'yes', ArrowLeft: 'no', a: 'no', A: 'no' };
+let mode = 'classic';         // mode of the current game (settings.mode applies from the next game)
+let phase = 'start';          // start | countdown | play | lock | paused | over
+let S = null;
+let best = 0, muted = false, paused = null, drawerOpen = false;
+let level = 1, runOK = 0, runBad = 0, peak = 1;
+let timers = [], rafId = 0, gen = 0;
+
+// ─── TIMERS (all tracked so restarts are clean) ───
+function later(fn, ms) {
+  const g = gen;
+  const id = setTimeout(() => { timers = timers.filter(x => x !== id); if (g === gen) fn(); }, ms);
+  timers.push(id);
+  return id;
+}
+function stopAll() {
+  gen++;
+  timers.forEach(clearTimeout); timers = [];
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try {
+    const k = 'brain.__probe';
+    localStorage.setItem(k, '1');
+    const ok = localStorage.getItem(k) === '1';
+    localStorage.removeItem(k);
+    return ok;
+  } catch (e) { return false; }
+}
+function readBest(m = mode) { return parseInt(load(bestKey(m), '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-round never loses it
+function commitBest() {
+  if (S && S.score > best) best = S.score;
+  if (best > readBest()) save(bestKey(mode), best);
+}
+
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    auto: s.auto !== false,
+    round: ROUNDS.includes(Number(s.round)) ? Number(s.round) : 45,
+    mode: Object.prototype.hasOwnProperty.call(MODES, s.mode) ? s.mode : 'classic',
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+function ensureAudio() {
+  if (TESTING || actx) return;
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.09, type = 'sine', vol = 0.07) {
+  if (muted || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) { /* ignore */ }
+}
+
+// ─── TRIAL LOGIC (pure) ───
+function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
+function lastRun(arr, v) { let n = 0; for (let i = arr.length - 1; i >= 0 && arr[i] === v; i--) n++; return n; }
+// ─ level effects ─
+function switchProb(lv) { return Math.min(0.75, 0.3 + 0.04 * (lv - 1)); }
+function jitterFor(lv) { return lv >= 6 ? Math.min(15, 6 + (lv - 6) * 2) : 0; }          // % of region
+function swapProb(lv) { return lv >= 7 ? Math.min(0.5, 0.3 + (lv - 7) * 0.05) : 0; }       // "7K" instead of "K7"
+function labelsFade(lv) { return lv >= 8; }
+function flankProb(lv) { return lv >= 11 ? 1 : lv >= 9 ? 0.5 : 0; }                         // distractor characters
+function deadlineFor(lv, spd = 1) { return Math.round(Math.max(800, Math.max(1100, 3600 - (lv - 1) * 220) / spd)); }
+function feedbackFor(spd = 1) { return Math.round(Math.max(110, 200 / spd)); }
+function popFor(spd = 1) { return Math.round(Math.max(70, 120 / spd)); }
+// prev: previous trial or null; hist: { sw: [bool], ans: [bool] }
+function nextTrial(m, prev, hist, lv, rng) {
+  const regs = MODES[m].regions;
+  let t, tries = 0;
+  do {
+    let region, sw = null;
+    if (!prev) region = Math.floor(rng() * regs.length);
+    else {
+      sw = rng() < switchProb(lv);
+      if (lastRun(hist.sw, sw) >= 4) sw = !sw;               // no long runs of switches / repeats
+      region = sw ? pick(regs.map((_, i) => i).filter(i => regs[i] !== regs[prev.region]), rng) : prev.region;
+    }
+    const q = regs[region];
+    let yes = rng() < 0.5;
+    if (lastRun(hist.ans, yes) >= 4) yes = !yes;             // max 4 identical answers in a row
+    let letter, number;
+    const randLetter = () => (rng() < 0.5 ? pick(VOWELS, rng) : pick(CONSONANTS, rng));
+    if (q === 'even') { number = pick(NUMBERS.filter(n => (n % 2 === 0) === yes), rng); letter = randLetter(); }
+    else if (q === 'gt5') { number = pick(NUMBERS.filter(n => (n > 5) === yes), rng); letter = randLetter(); }
+    else if (q === 'vowel') { letter = pick(yes ? VOWELS : CONSONANTS, rng); number = pick(NUMBERS, rng); }
+    else { letter = pick(yes ? A_M : N_Z, rng); number = pick(NUMBERS, rng); }
+    const amp = jitterFor(lv);
+    t = {
+      region, q, letter, number, sw, answer: yes ? 'yes' : 'no',
+      swap: rng() < swapProb(lv),
+      flank: rng() < flankProb(lv) ? [pick(VOWELS + CONSONANTS, rng), pick(NUMBERS, rng)] : null,
+      jx: amp ? (rng() * 2 - 1) * amp : 0, jy: amp ? (rng() * 2 - 1) * amp * 0.7 : 0,
+    };
+  } while (prev && t.letter === prev.letter && t.number === prev.number && ++tries < 20);   // never the same card twice running
+  return t;
+}
+function correctAnswer(q, letter, number) { return QTYPES[q].test(letter, number) ? 'yes' : 'no'; }
+function checkAnswer(trial, resp) { return correctAnswer(trial.q, trial.letter, trial.number) === resp; }
+function avg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; }
+// switch cost = mean RT on correct switch trials - mean RT on correct repeat trials
+function switchCost(log) {
+  const sw = log.filter(t => t.ok && t.sw === true && t.rt !== null).map(t => t.rt);
+  const rep = log.filter(t => t.ok && t.sw === false && t.rt !== null).map(t => t.rt);
+  return sw.length && rep.length ? Math.round(avg(sw) - avg(rep)) : null;
+}
+
+// ─── SCORING & LEVELS (pure) ───
+function multFor(streak) { return Math.min(5, 1 + Math.floor(streak / 4)); }
+function scoreStep(score, streak, correct, base) {
+  if (!correct) return { score, streak: 0, gained: 0 };
+  const gained = base * multFor(streak);
+  return { score: score + gained, streak: streak + 1, gained };
+}
+// 4 correct in a row → level up; 2 misses in a row → level down (only when auto is on)
+function adapt(st, correct, auto) {
+  if (!auto) return { level: st.level, runOK: 0, runBad: 0, change: 0 };
+  if (correct) {
+    const run = st.runOK + 1;
+    if (run >= 4 && st.level < MAX_LEVEL) return { level: st.level + 1, runOK: 0, runBad: 0, change: 1 };
+    return { level: st.level, runOK: run >= 4 ? 0 : run, runBad: 0, change: 0 };
+  }
+  const bad = st.runBad + 1;
+  if (bad >= 2 && st.level > 1) return { level: st.level - 1, runOK: 0, runBad: 0, change: -1 };
+  return { level: st.level, runOK: 0, runBad: bad >= 2 ? 0 : bad, change: 0 };
+}
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact) {
+  const s = compact ? Math.min(420, vh - 28, vw - 300) : Math.min(420, vw * 0.92, vh - reserved);
+  return Math.max(100, Math.floor(s));
+}
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), regionsEl = $('regions'), overlayEl = $('overlay');
+const scoreEl = $('score'), bestEl = $('best'), multEl = $('mult'), lvlEl = $('lvl'), timerEl = $('timerFill');
+const markEl = $('mark'), answersEl = $('answers');
+const muteBtn = $('muteBtn'), newGameBtn = $('newGameBtn'), gearBtn = $('gearBtn');
+const panelEl = $('panel'), panelClose = $('panelClose'), scrimEl = $('scrim');
+const lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), autoIn = $('autoIn');
+const speedSeg = $('speedSeg'), roundSeg = $('roundSeg'), modeSeg = $('modeSeg'), storeWarn = $('storeWarn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', isWide(vw, vh));
+  if (isWide(vw, vh) && drawerOpen) closeDrawer();
+  // measured fresh every time: height of everything but the board, plus body padding
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  const side = computeSide(vw, vh, reserved, compact);
+  document.documentElement.style.setProperty('--side', side + 'px');
+  // card font from the live region size
+  const cols = mode === 'quad' ? 2 : 1;
+  const rh = (side - 24) / 2, rw = (side - 16 - 8 * (cols - 1)) / cols;
+  boardEl.style.setProperty('--cf', Math.round(Math.max(16, Math.min(rh * 0.36, rw * 0.2))) + 'px');
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function updateHUD() {
+  const sc = S ? S.score : 0;
+  scoreEl.textContent = sc;
+  bestEl.textContent = Math.max(best, sc);
+  const m = multFor(S ? S.streak : 0);
+  multEl.textContent = 'x' + m;
+  multEl.classList.toggle('hot', m > 1);
+  lvlEl.textContent = 'Lv ' + level;
+}
+function bumpChip(el, change) {
+  el.classList.remove('bump-up', 'bump-down');
+  void el.offsetWidth;                        // restart the CSS animation
+  el.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+}
+function bumpLevel(change) {
+  bumpChip(lvlEl, change);
+  if (change > 0) beep(990, 0.12, 'square', 0.04); else beep(240, 0.12, 'triangle');
+}
+function setTimer(frac) { timerEl.style.transform = 'scaleX(' + Math.max(0, Math.min(1, frac)) + ')'; }
+function applySpeed() { document.documentElement.style.setProperty('--anim', popFor(SPEEDS[settings.speed]) + 'ms'); }
+function renderRegions() {
+  regionsEl.className = 'regions ' + mode;
+  regionsEl.innerHTML = MODES[mode].regions.map((q, i) =>
+    '<div class="region r' + i + '" data-i="' + i + '"><div class="rlabel">' + QTYPES[q].label + '</div><div class="ring"></div></div>').join('');
+}
+function clearCard() {
+  regionsEl.querySelectorAll('.card').forEach(c => c.remove());
+  regionsEl.querySelectorAll('.region.active').forEach(r => r.classList.remove('active'));
+}
+function cardHTML(t) {
+  const pair = t.swap ? t.number + '' + t.letter : t.letter + '' + t.number;
+  return t.flank ? '<span class="fl">' + t.flank[0] + '</span>' + pair + '<span class="fl">' + t.flank[1] + '</span>' : pair;
+}
+function showTrial(t) {
+  clearCard();
+  // fading labels at high levels: restart the fade for every trial
+  regionsEl.classList.remove('fade');
+  if (labelsFade(level)) { void regionsEl.offsetWidth; regionsEl.classList.add('fade'); }
+  const reg = regionsEl.children[t.region];
+  reg.classList.add('active');
+  const el = document.createElement('div');
+  el.className = 'card enter';
+  el.innerHTML = cardHTML(t);
+  el.style.left = (50 + t.jx) + '%';
+  el.style.top = (56 + t.jy) + '%';
+  el.setAttribute('aria-label', 'Card ' + t.letter + ' ' + t.number + ', question: ' + QTYPES[t.q].label.slice(3));
+  reg.appendChild(el);
+  void el.offsetWidth;            // one forced reflow so the pop-in transition runs
+  el.classList.remove('enter');
+}
+function clearFeedback() { boardEl.classList.remove('ok', 'bad'); markEl.className = 'mark'; }
+function showOverlay(html) { overlayEl.innerHTML = html; overlayEl.className = 'overlay show'; }
+function hideOverlay() { overlayEl.className = 'overlay'; }
+function startScreenHTML() {
+  const modes = Object.keys(MODES).map(k => '<button class="btn' + (k === mode ? ' active' : '') + '" data-mode="' + k + '">' + MODES[k].label + '</button>').join('');
+  return '<div class="text">Switch Up</div><div class="how">' + MODES[mode].how.join('<br>') +
+    '</div><div class="modes">' + modes + '</div><button class="btn" data-act="start">Start · Level ' + settings.start + '</button>';
+}
+
+// ─── GAME FLOW ───
+function newRoundState() {
+  return { score: 0, streak: 0, trials: 0, correct: 0, log: [], hist: { sw: [], ans: [] }, cur: null,
+    shownAt: 0, endAt: 0, roundMs: 45000, needAdvance: false, bestAtStart: best };
+}
+function resetGame() {
+  stopAll();
+  paused = null; S = null;
+  mode = settings.mode;
+  level = settings.start; peak = level; runOK = 0; runBad = 0;
+  best = readBest();                  // read fresh: never trust a stale in-memory value
+  renderRegions(); clearFeedback();
+  setTimer(1);
+  updateHUD();
+}
+function showStart() {
+  resetGame();
+  phase = 'start';
+  layout();
+  showOverlay(startScreenHTML());
+}
+function startCountdown() {
+  if (phase !== 'start' && phase !== 'over') return;
+  ensureAudio();
+  closeDrawer();
+  resetGame();
+  S = newRoundState();
+  runCountdown();
+}
+function runCountdown() {
+  phase = 'countdown';
+  let n = 3;
+  const tick = () => {
+    if (n === 0) { hideOverlay(); beginRound(); return; }
+    showOverlay('<div class="count">' + n + '</div>');
+    beep(520, 0.08);
+    n--;
+    later(tick, 700);
+  };
+  tick();
+}
+function startLoop() {
+  const loop = () => {
+    const left = S.endAt - performance.now();
+    setTimer(left / S.roundMs);
+    if (left <= 0) { endRound(); return; }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+function beginRound() {
+  S.roundMs = settings.round * 1000;
+  S.endAt = performance.now() + S.roundMs;
+  beep(780, 0.1);
+  startLoop();
+  advance();
+  if (document.hidden || drawerOpen) pause();
+}
+function advance() {
+  phase = 'lock';
+  S.needAdvance = false;
+  S.cur = nextTrial(mode, S.cur, S.hist, level, Math.random);
+  showTrial(S.cur);
+  later(present, popFor(SPEEDS[settings.speed]));
+}
+function present() {
+  phase = 'play';
+  S.needAdvance = false;
+  S.shownAt = performance.now();
+  const myTrial = S.trials;
+  later(() => { if (phase === 'play' && S.trials === myTrial) resolve(false, null); }, deadlineFor(level, SPEEDS[settings.speed]));
+}
+function respond(resp) {
+  if (phase !== 'play' || !S || !S.cur || paused) return;
+  resolve(checkAnswer(S.cur, resp), performance.now() - S.shownAt);
+}
+function resolve(ok, rt) {
+  phase = 'lock';
+  S.needAdvance = true;
+  S.trials++;
+  if (ok) S.correct++;
+  S.log.push({ ok, rt, sw: S.cur.sw });
+  S.hist.sw.push(S.cur.sw);
+  S.hist.ans.push(S.cur.answer === 'yes');
+  const prevMult = multFor(S.streak);
+  const r = scoreStep(S.score, S.streak, ok, BASE);
+  S.score = r.score; S.streak = r.streak;
+  if (S.score > best) commitBest();
+  const a = adapt({ level, runOK, runBad }, ok, settings.auto);
+  level = a.level; runOK = a.runOK; runBad = a.runBad;
+  peak = Math.max(peak, level);
+  updateHUD();
+  if (a.change) bumpLevel(a.change);
+  if (multFor(S.streak) > prevMult) bumpChip(multEl, 1);
+  if (!ok) regionsEl.classList.remove('fade');     // an error brings the labels back
+  boardEl.classList.add(ok ? 'ok' : 'bad');
+  markEl.textContent = ok ? '✓' : (rt === null ? '✗ slow' : '✗');
+  markEl.className = 'mark show ' + (ok ? 'ok' : 'bad');
+  beep(ok ? 880 : 220, ok ? 0.08 : 0.16, ok ? 'sine' : 'triangle');
+  later(() => { clearFeedback(); advance(); }, ok ? feedbackFor(SPEEDS[settings.speed]) : feedbackFor(SPEEDS[settings.speed]) + 150);
+}
+function summarize(st) {
+  const acc = st.trials ? Math.round(100 * st.correct / st.trials) : 0;
+  const rts = st.log.filter(t => t.rt !== null).map(t => t.rt);
+  return { acc, rt: Math.round(avg(rts)), cost: switchCost(st.log) };
+}
+function endRound() {
+  stopAll();
+  phase = 'over';
+  clearFeedback(); clearCard();
+  regionsEl.classList.remove('fade');
+  setTimer(0);
+  commitBest();
+  const { acc, rt, cost } = summarize(S);
+  const isBest = S.score > S.bestAtStart;
+  updateHUD();
+  beep(isBest ? 990 : 440, 0.25);
+  showOverlay('<div class="text">' + (isBest ? 'New best! 🎉' : 'Time!') + '</div><div class="stats">' +
+    '<span>Score</span><b>' + S.score + '</b><span>Accuracy</span><b>' + acc + '%</b>' +
+    '<span>Avg reaction</span><b>' + (rt ? rt + ' ms' : '–') + '</b>' +
+    '<span>Switch cost</span><b>' + (cost === null ? '–' : (cost > 0 ? '+' : '') + cost + ' ms') + '</b>' +
+    '<span>Highest level</span><b>' + peak + '</b>' +
+    '<span>Best (' + MODES[mode].label + ')</span><b>' + best + '</b></div>' +
+    '<button class="btn" data-act="start">Play Again</button>');
+}
+
+// ─── PAUSE (hidden tab or open settings drawer) ───
+function pause() {
+  if (!S || paused || !['play', 'lock', 'countdown'].includes(phase)) return;
+  paused = { phase, left: S.endAt - performance.now() };
+  stopAll();
+  phase = 'paused';
+}
+function resume() {
+  if (!paused || document.hidden || drawerOpen) return;
+  const p = paused;
+  paused = null;
+  if (p.phase === 'countdown') { runCountdown(); return; }
+  S.endAt = performance.now() + p.left;
+  startLoop();
+  clearFeedback();
+  if (S.needAdvance || !S.cur) advance(); else present();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pause(); commitBest(); } else resume();
+});
+window.addEventListener('pagehide', commitBest);
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.start;
+  lvlVal.textContent = settings.start;
+  autoIn.checked = settings.auto;
+  const mark = (seg, attr, val) => seg.querySelectorAll('button').forEach(b => {
+    const on = b.dataset[attr] === String(val);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+  mark(speedSeg, 'speed', settings.speed);
+  mark(roundSeg, 'round', settings.round);
+  mark(modeSeg, 'mode', settings.mode);
+  applySpeed();
+}
+function openDrawer() {
+  drawerOpen = true;
+  panelEl.classList.add('open'); scrimEl.classList.add('show');
+  pause();
+}
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false;
+  panelEl.classList.remove('open'); scrimEl.classList.remove('show');
+  resume();
+}
+function setMode(m) {
+  settings.mode = m; saveSettings(); renderPanel();
+  if (phase === 'start') showStart();            // otherwise it applies from the next game
+}
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  level = settings.start; runOK = 0; runBad = 0;   // applies from the next card
+  peak = S ? Math.max(peak, level) : level;
+  updateHUD();
+  if (phase === 'start') showOverlay(startScreenHTML());
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; runOK = 0; runBad = 0; saveSettings(); });
+speedSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.speed = b.dataset.speed; saveSettings(); renderPanel(); b.blur();
+});
+roundSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.round = Number(b.dataset.round); saveSettings(); renderPanel(); b.blur();
+});
+modeSeg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); setMode(b.dataset.mode); });
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT: POINTER SWIPE (mouse and touch share one path) ───
+let ptr = null;
+boardEl.addEventListener('pointerdown', e => {
+  if (overlayEl.contains(e.target)) return;
+  ptr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  try { boardEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+});
+boardEl.addEventListener('pointercancel', () => { ptr = null; });
+boardEl.addEventListener('pointerup', e => {
+  if (!ptr || ptr.id !== e.pointerId) return;
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+  ptr = null;
+  if (Math.abs(dx) >= 30 && Math.abs(dx) > Math.abs(dy)) respond(dx > 0 ? 'yes' : 'no');
+});
+
+// ─── INPUT: KEYBOARD ───
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;          // let the slider/checkbox use the keys
+  if (drawerOpen || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  ensureAudio();
+  if (phase === 'start' || phase === 'over') {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); startCountdown(); }
+    return;
+  }
+  const r = KEYS[e.key];
+  if (r || e.key === ' ') e.preventDefault();
+  if (r) respond(r);
+});
+
+// ─── BUTTONS ───
+document.addEventListener('pointerdown', ensureAudio, true);
+answersEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button[data-r]');
+  if (!b) return;
+  e.preventDefault();
+  respond(b.dataset.r);
+});
+answersEl.addEventListener('click', e => {
+  const b = e.target.closest('button[data-r]');
+  if (b && e.detail === 0) respond(b.dataset.r);
+});
+overlayEl.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.blur();
+  if (b.dataset.mode && phase === 'start') setMode(b.dataset.mode);
+  else if (b.dataset.act === 'start') startCountdown();
+});
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); commitBest(); showStart(); });
+function renderMute() {
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+}
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); renderMute(); muteBtn.blur(); });
+
+// ─── SELF-TEST ───
+function runSelfTest() {
+  const res = [];
+  const check = (name, cond) => res.push({ name, ok: !!cond });
+  const rng = mulberry32(777);
+  const gen500 = (m, lv) => { let prev = null; const hist = { sw: [], ans: [] }, out = [];
+    for (let i = 0; i < 500; i++) { const t = nextTrial(m, prev, hist, lv, rng); t.prev = prev; out.push(t);
+      if (t.sw !== null) hist.sw.push(t.sw); hist.ans.push(t.answer === 'yes'); prev = t; } return out; };
+  for (const m of ['classic', 'quad']) {
+    const tr = gen500(m, 1);
+    let valid = true, consistent = true, maxAns = 0, maxSw = 0, run = 0, runS = 0;
+    const yesBy = {}, totBy = {};
+    tr.forEach((t, i) => {
+      if (!NUMBERS.includes(t.number) || t.number === 5 || !/^[A-Z]$/.test(t.letter) || t.letter === 'Y') valid = false;
+      if (MODES[m].regions[t.region] !== t.q) valid = false;
+      if (t.prev && (t.sw !== (t.prev.q !== t.q))) valid = false;
+      if (correctAnswer(t.q, t.letter, t.number) !== t.answer) consistent = false;
+      run = i && tr[i - 1].answer === t.answer ? run + 1 : 1; maxAns = Math.max(maxAns, run);
+      if (i > 1) { runS = tr[i - 1].sw === t.sw ? runS + 1 : 1; maxSw = Math.max(maxSw, runS); }
+      totBy[t.q] = (totBy[t.q] || 0) + 1; if (t.answer === 'yes') yesBy[t.q] = (yesBy[t.q] || 0) + 1;
+    });
+    const rates = Object.keys(totBy).map(q => (yesBy[q] || 0) / totBy[q]);
+    check(m + ': all ' + MODES[m].regions.length + ' question types used', Object.keys(totBy).length === MODES[m].regions.length);
+    check(m + ': valid items (no 5, no Y) and region/switch flags consistent', valid);
+    check(m + ': generated answers match rule', consistent);
+    check(m + ': yes rate per question ' + rates.map(r => Math.round(r * 100) + '%').join('/') + ' within 38-62%', rates.every(r => r >= 0.38 && r <= 0.62));
+    check(m + ': runs capped (answers ' + maxAns + ', switch/repeat ' + maxSw + ') <= 4', maxAns <= 4 && maxSw <= 4);
+    check(m + ': never the same card twice running', tr.every(t => !t.prev || t.letter + t.number !== t.prev.letter + t.prev.number));
+  }
+  // level effects
+  const swRate = lv => { const tr = gen500('classic', lv).filter(t => t.sw !== null); return tr.filter(t => t.sw).length / tr.length; };
+  const s1 = swRate(1), s6 = swRate(6), s12 = swRate(12);
+  check('level: switch rate rises L1 ' + Math.round(s1 * 100) + '% < L6 ' + Math.round(s6 * 100) + '% < L12 ' + Math.round(s12 * 100) + '%', s1 < s6 && s6 < s12 && s1 > 0.2 && s12 > 0.6);
+  check('level: card jitter from L6 only', gen500('quad', 5).every(t => !t.jx && !t.jy) && gen500('quad', 8).some(t => Math.abs(t.jx) > 3) && gen500('quad', 12).every(t => Math.abs(t.jx) <= 15 && Math.abs(t.jy) <= 15));
+  check('level: flipped pairs (7K) from L7 only', gen500('classic', 6).every(t => !t.swap) && gen500('classic', 9).some(t => t.swap));
+  check('level: labels fade from L8', !labelsFade(7) && labelsFade(8) && labelsFade(12));
+  check('level: distractor characters from L9, always at L11+', gen500('classic', 8).every(t => !t.flank) && gen500('classic', 10).some(t => t.flank) && gen500('classic', 11).every(t => t.flank));
+  check('level: deadline shrinks, floors hold', deadlineFor(1) > deadlineFor(6) && deadlineFor(6) > deadlineFor(12) && deadlineFor(12, SPEEDS.turbo) >= 800);
+  check('speed: scales deadline, feedback gap and pop animation', deadlineFor(5, SPEEDS.slow) > deadlineFor(5, 1) && deadlineFor(5, SPEEDS.turbo) < deadlineFor(5, 1) && feedbackFor(SPEEDS.turbo) < feedbackFor(1) && popFor(SPEEDS.slow) > popFor(1));
+  check('render: flanked + flipped card shows distractors and pair', cardHTML({ letter: 'K', number: 7, swap: true, flank: ['E', 4] }) === '<span class="fl">E</span>7K<span class="fl">4</span>');
+  const seq = () => { let p = null; const h = { sw: [], ans: [] }, s = []; for (let i = 0; i < 12; i++) { p = nextTrial('quad', p, h, 5, Math.random); s.push(p.letter + p.number); } return s.join(); };
+  check('variety: two games produce different sequences', seq() !== seq());
+  // rule checks, correct and incorrect, every question type
+  const T = (q, letter, number) => ({ q, letter, number });
+  check('even: K8 yes / K7 no, wrong answers rejected', checkAnswer(T('even', 'K', 8), 'yes') && checkAnswer(T('even', 'K', 7), 'no') && !checkAnswer(T('even', 'K', 8), 'no') && !checkAnswer(T('even', 'K', 7), 'yes'));
+  check('vowel: E3 yes / T3 no, wrong answers rejected', checkAnswer(T('vowel', 'E', 3), 'yes') && checkAnswer(T('vowel', 'T', 3), 'no') && !checkAnswer(T('vowel', 'E', 3), 'no') && !checkAnswer(T('vowel', 'T', 3), 'yes'));
+  check('gt5: 6 yes / 4 no, wrong answers rejected', checkAnswer(T('gt5', 'A', 6), 'yes') && checkAnswer(T('gt5', 'A', 4), 'no') && !checkAnswer(T('gt5', 'A', 9), 'no') && !checkAnswer(T('gt5', 'A', 1), 'yes'));
+  check('am: M yes / N no, wrong answers rejected', checkAnswer(T('am', 'M', 2), 'yes') && checkAnswer(T('am', 'N', 2), 'no') && !checkAnswer(T('am', 'A', 2), 'no') && !checkAnswer(T('am', 'Z', 2), 'yes'));
+  // switch cost
+  const log = [{ ok: true, sw: null, rt: 900 }, { ok: true, sw: true, rt: 800 }, { ok: true, sw: true, rt: 700 }, { ok: true, sw: false, rt: 500 }, { ok: false, sw: false, rt: 100 }, { ok: true, sw: false, rt: 600 }];
+  check('switch cost: (750 - 550) = 200 ms, errors/first trial excluded; null without both kinds', switchCost(log) === 200 && switchCost([{ ok: true, sw: true, rt: 500 }]) === null);
+  // streak / multiplier / adapt
+  check('mult: x1 at 0-3, x2 at 4, x5 cap', multFor(0) === 1 && multFor(3) === 1 && multFor(4) === 2 && multFor(16) === 5 && multFor(40) === 5);
+  let sc = 0, st = 0;
+  for (let i = 0; i < 9; i++) { const r = scoreStep(sc, st, true, 50); sc = r.score; st = r.streak; }
+  check('score: 9 correct = 750; error resets streak', sc === 750 && st === 9 && scoreStep(sc, st, false, 50).streak === 0 && scoreStep(sc, st, false, 50).score === 750);
+  let ad = { level: 2, runOK: 0, runBad: 0 };
+  for (let i = 0; i < 4; i++) ad = adapt(ad, true, true);
+  check('adapt: 4 correct in a row → level up', ad.level === 3 && ad.change === 1);
+  ad = adapt(ad, false, true);
+  check('adapt: 1 miss → no change', ad.level === 3 && ad.runBad === 1);
+  ad = adapt(ad, false, true);
+  check('adapt: 2 misses in a row → level down', ad.level === 2 && ad.change === -1);
+  check('adapt: capped 1..12, fixed when auto off', adapt({ level: 12, runOK: 3, runBad: 0 }, true, true).level === 12 && adapt({ level: 1, runOK: 0, runBad: 1 }, false, true).level === 1 && adapt({ level: 5, runOK: 3, runBad: 0 }, true, false).level === 5);
+  // settings
+  const st1 = sanitizeSettings({ start: 0, speed: 'zoom', auto: 1, round: '20', mode: 'hex' });
+  check('settings: bad input sanitised', st1.start === 1 && st1.speed === 'normal' && st1.auto === true && st1.round === 45 && st1.mode === 'classic' && sanitizeSettings('x').round === 45);
+  const st2 = sanitizeSettings({ start: '12', speed: 'slow', auto: false, round: '30', mode: 'quad' });
+  check('settings: valid input kept', st2.start === 12 && st2.speed === 'slow' && st2.auto === false && st2.round === 30 && st2.mode === 'quad');
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), s = computeSide(vw, vh, RESERVED, c);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh); };
+  check('layout: 360x640 fits, drawer panel', fits(360, 640) && !isWide(360, 640) && !isCompact(360, 640));
+  check('layout: 640x360 fits, compact', fits(640, 360) && isCompact(640, 360));
+  check('layout: 1440x900 fits, side panel, 420px board', fits(1440, 900) && isWide(1440, 900) && computeSide(1440, 900, RESERVED, false) === 420);
+  // simulated inputs through real handlers
+  const key = k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  const play = c => { stopAll(); S = S || newRoundState(); phase = 'play'; S.shownAt = performance.now(); S.cur = Object.assign({ region: 0, sw: null, swap: false, flank: null, jx: 0, jy: 0 }, c); };
+  resetGame(); S = newRoundState();
+  play({ q: 'even', letter: 'K', number: 4, answer: 'yes' });
+  key('ArrowRight');
+  check('input: → on "K4 even?" scores 50', S.score === 50 && S.correct === 1 && S.trials === 1);
+  key('ArrowLeft');
+  check('input: ignored during feedback lock', S.trials === 1);
+  play({ region: 1, q: 'vowel', letter: 'K', number: 4, sw: true, answer: 'no' });
+  answersEl.querySelector('[data-r="yes"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+  check('input: Yes button on "K vowel?" is an error', S.trials === 2 && S.correct === 1 && S.streak === 0);
+  play({ region: 1, q: 'vowel', letter: 'K', number: 4, sw: false, answer: 'no' });
+  key('a');
+  check('input: A (No) on "K vowel?" scores', S.correct === 2 && S.log.length === 3);
+  stopAll(); phase = 'countdown';
+  key('ArrowRight');
+  check('input: ignored during countdown', S.trials === 3);
+  // level chip through real answers
+  resetGame(); S = newRoundState();
+  for (let i = 0; i < 4; i++) { play({ q: 'even', letter: 'B', number: 2, answer: 'yes' }); key('ArrowRight'); }
+  check('level chip: 4 correct → Lv 2, highest level tracked', level === 2 && peak === 2 && lvlEl.textContent === 'Lv 2');
+  for (let i = 0; i < 2; i++) { play({ q: 'even', letter: 'B', number: 2, answer: 'yes' }); key('ArrowLeft'); }
+  check('level chip: 2 misses → Lv 1, peak kept', level === 1 && peak === 2);
+  // panel handlers
+  stopAll(); phase = 'start';
+  lvlIn.value = '9'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+  check('panel: level slider sets live level + HUD', level === 9 && lvlEl.textContent === 'Lv 9' && settings.start === 9);
+  speedSeg.querySelector('[data-speed="slow"]').click();
+  check('panel: speed button updates setting', settings.speed === 'slow' && speedSeg.querySelector('.on').dataset.speed === 'slow');
+  roundSeg.querySelector('[data-round="90"]').click();
+  check('panel: round length button updates setting', settings.round === 90);
+  modeSeg.querySelector('[data-mode="quad"]').click();
+  check('panel: mode button switches to Quad on start screen', settings.mode === 'quad' && mode === 'quad' && regionsEl.children.length === 4);
+  phase = 'play'; S = newRoundState(); S.endAt = performance.now() + 20000;
+  openDrawer();
+  key('ArrowRight');
+  check('panel: drawer pauses the round and blocks game keys', phase === 'paused' && drawerOpen && timers.length === 0 && S.trials === 0);
+  key('Escape');
+  check('panel: Escape closes drawer and resumes', !drawerOpen && phase !== 'paused');
+  stopAll(); paused = null;
+  settings = sanitizeSettings({}); renderPanel();
+  // best score saved the moment it is beaten, survives New Game
+  const canStore = storageWorks();
+  save(bestKey('classic'), 0);
+  showStart(); S = newRoundState();
+  play({ q: 'even', letter: 'K', number: 6, answer: 'yes' });
+  key('ArrowRight');
+  check('best: new best saved immediately mid-round', !canStore || (readBest('classic') === 50 && S.score === 50));
+  stopAll();
+  newGameBtn.click();
+  check('best: survives New Game (read fresh)', !canStore || (best === 50 && bestEl.textContent === '50'));
+  try { localStorage.removeItem(bestKey('classic')); localStorage.removeItem(bestKey('quad')); } catch (e) { /* blocked */ }
+  check('best: self-test uses its own storage key', bestKey('quad').indexOf('brain.__selftest.') === 0);
+  S = newRoundState(); phase = 'play'; S.endAt = performance.now() + 30000;
+  pause();
+  check('pause: hidden tab stops timers', phase === 'paused' && timers.length === 0 && paused.left > 29000);
+  paused = null;
+  showStart();
+  check('restart: start screen, no timers or RAF, no audio', phase === 'start' && timers.length === 0 && rafId === 0 && actx === null);
+  const pass = res.filter(r => r.ok).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = 'PASS ' + pass + '/' + res.length + '\n' + res.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name).join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+muted = load('brain.muted', '0') === '1';
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (TESTING) runSelfTest();
+if (new URLSearchParams(location.search).has('openpanel')) openDrawer();
+</script>
+</body>
+</html>

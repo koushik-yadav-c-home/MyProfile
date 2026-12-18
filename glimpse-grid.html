@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Glimpse Grid</title>
+<script>
+/* error catcher for headless self-test (harmless in normal play) */
+window.__jserr=[];
+function __flushErr(){var p=document.getElementById('jserrors');if(!p&&document.body){p=document.createElement('pre');p.id='jserrors';p.style.display='none';document.body.appendChild(p);}if(p)p.textContent=window.__jserr.join('\n');}
+window.addEventListener('error',function(e){window.__jserr.push((e.message||'error')+' @line '+(e.lineno||'?'));__flushErr();});
+window.addEventListener('unhandledrejection',function(e){window.__jserr.push('unhandled rejection: '+e.reason);__flushErr();});
+document.addEventListener('DOMContentLoaded',__flushErr);
+</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root { --side: min(92vw, 420px, calc(100vh - 300px)); --w: min(92vw, 420px); }
+@supports (height: 100dvh) { :root { --side: min(92vw, 420px, calc(100dvh - 300px)); } }
+
+html, body { height: 100%; }
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shell { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.app { display: flex; flex-direction: column; align-items: center; }
+
+.header { display: flex; align-items: center; justify-content: space-between; width: var(--w); margin-bottom: 10px; gap: 8px; }
+.title { font-size: clamp(20px, 6.5vw, 34px); font-weight: 800; white-space: nowrap; }
+.scores { display: flex; gap: 8px; }
+.score-box { border-radius: 6px; padding: 4px 12px; text-align: center; min-width: 62px; }
+.score-box .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.score-box .value { font-size: clamp(16px, 4.5vw, 20px); font-weight: 700; }
+
+.subtitle { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+.subtitle .msg { font-size: clamp(12px, 3.6vw, 14px); }
+.subtitle .acts { display: flex; gap: 6px; flex: none; }
+
+.btn {
+  border: none; border-radius: 6px;
+  padding: 8px 16px; min-height: 44px; font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: background 0.15s; touch-action: manipulation;
+}
+
+.hud { width: var(--w); display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  font-size: clamp(12px, 3.5vw, 14px); font-weight: 700; min-height: 24px; }
+.chip { font-weight: 700; font-size: 14px; border-radius: 6px; padding: 2px 10px; min-width: 44px; text-align: center; }
+.chip.bump-up   { animation: bumpUp .5s ease; }
+.chip.bump-down { animation: bumpDown .5s ease; }
+
+.board { position: relative; width: var(--side); height: var(--side); border-radius: 8px; touch-action: none; }
+.grid { position: absolute; inset: 6px; display: grid; }
+.cell { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--text, #e8ecff); font-weight: 800; cursor: pointer; transition: background 0.12s, box-shadow 0.12s; }
+@media (hover: hover) { .cell:hover { box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb, 232, 121, 249), 0.45); } }
+.cell.lit   { background: #fbbf24; box-shadow: 0 0 14px rgba(251, 191, 36, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); color: #0b0f1e; animation: pop 0.2s ease; }
+.cell.decoy { background: #60a5fa; box-shadow: 0 0 14px rgba(96, 165, 250, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); color: #0b0f1e; animation: pop 0.2s ease; }
+.cell.hit   { background: #34d399; box-shadow: 0 0 14px rgba(52, 211, 153, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); color: #0b0f1e; animation: pop 0.2s ease; }
+.cell.wrong { background: #f87171; box-shadow: 0 0 14px rgba(248, 113, 113, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); color: #0b0f1e; animation: pop 0.2s ease; }
+.cell.miss  { background: rgba(251, 191, 36, 0.16); box-shadow: inset 0 0 0 3px #fbbf24, 0 0 10px rgba(251, 191, 36, 0.35); color: #fbbf24; }
+.board.reverse .cell.lit { background: #a78bfa; box-shadow: 0 0 14px rgba(167, 139, 250, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+@keyframes pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+.ring { position: absolute; inset: -5px; border: 5px solid #34d399; border-radius: 20px; opacity: 0; pointer-events: none; transition: opacity 0.15s;
+  box-shadow: 0 0 22px currentColor, inset 0 0 22px currentColor; color: rgba(52, 211, 153, 0.55); }
+.ring.bad { border-color: #f87171; color: rgba(248, 113, 113, 0.55); }
+.ring.rev { border-color: #a78bfa; color: rgba(167, 139, 250, 0.55); }
+.ring.show { opacity: 1; }
+.mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--side) * 0.26);
+  font-weight: 800; pointer-events: none; opacity: 0; z-index: 50; text-shadow: 0 0 24px currentColor; }
+.mark.show { animation: markfade 0.8s ease forwards; }
+@keyframes markfade { 0% { opacity: 0; transform: scale(0.6); } 25% { opacity: 0.95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }
+
+.overlay {
+  position: absolute; inset: 0; border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 10px; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.3s; overflow: hidden;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay .text { font-size: clamp(18px, calc(var(--side) * 0.085), 36px); font-weight: 800; margin-bottom: 8px; }
+.overlay .body { font-size: clamp(10px, calc(var(--side) * 0.036), 15px); line-height: 1.45; margin-bottom: 12px; }
+.overlay .body b { font-weight: 800; }
+
+.footer { width: var(--w); display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.footer a { font-size: 13px; font-weight: 600; text-decoration: none; padding: 12px 4px; }
+.footer .btn { padding: 0 12px; min-width: 44px; font-size: 16px; }
+
+.store-warn { display: none; width: var(--w); font-size: 11px; text-align: center; margin-top: 2px; }
+.store-warn.show { display: block; }
+
+/* ─── SETTINGS PANEL (side column on wide screens, drawer elsewhere) ─── */
+.panel { width: 230px; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.panel > * { flex-shrink: 0; }
+.panel h2 { font-size: 16px; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+.panel .lab { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; margin-top: 4px; }
+.panel input[type=range] { width: 100%; height: 36px; touch-action: manipulation; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button { min-height: 44px; border: none; border-radius: 6px;
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle input { width: 22px; height: 22px; }
+.panel .hint { font-size: 11px; line-height: 1.45; opacity: 0.85; }
+.panel .close, #gearBtn { display: none; }
+
+.scrim { position: fixed; inset: 0; z-index: 250; display: none; }
+
+body:not(.wide) #gearBtn { display: inline-block; padding: 0 12px; font-size: 18px; }
+body:not(.wide) .panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 300; width: min(290px, 86vw); border-radius: 12px 0 0 12px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) 14px;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5), -1px 0 0 rgba(var(--accent-rgb, 232, 121, 249), 0.35); transform: translateX(105%); transition: transform 0.22s ease; overflow-y: auto;
+}
+body:not(.wide) .panel.open { transform: none; }
+body:not(.wide) .panel .close { display: inline-block; padding: 0 12px; }
+body:not(.wide) .scrim.show { display: block; }
+
+/* Short landscape screens: board on the left, everything else in a side column */
+body.compact .app { display: grid; grid-template-columns: var(--side) minmax(200px, 250px); column-gap: 14px; align-items: center; align-content: center; }
+body.compact .board { grid-column: 1; grid-row: 1 / span 6; }
+body.compact .header, body.compact .subtitle, body.compact .hud,
+body.compact .footer, body.compact .store-warn { grid-column: 2; width: 100%; margin: 3px 0; }
+body.compact .title { font-size: 20px; }
+body.compact .score-box { min-width: 54px; padding: 2px 8px; }
+</style>
+<!-- shared neon theme: loaded after the inline styles so it sets the look -->
+<link rel="stylesheet" href="theme.css">
+</head>
+<body data-cat="memory">
+<div class="shell">
+<div class="app" id="app">
+
+<div class="header">
+  <div class="title">Glimpse Grid</div>
+  <div class="scores">
+    <div class="score-box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div class="score-box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+  </div>
+</div>
+
+<div class="subtitle">
+  <span class="msg">Remember the lit tiles, then tap them.</span>
+  <div class="acts">
+    <button class="btn" id="gearBtn" aria-label="Open settings" aria-controls="panel">⚙</button>
+    <button class="btn" id="newGameBtn">New Game</button>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="chip" id="lvl" title="Current level">Lv 1</div>
+  <span id="phaseInfo"></span>
+  <span id="trialInfo">Trial 0/12</span>
+</div>
+
+<div class="board" id="board">
+  <div class="grid" id="grid"></div>
+  <div class="ring" id="ring"></div>
+  <div class="mark" id="mark"></div>
+  <div class="overlay" id="overlay">
+    <div class="text" id="overlayText"></div>
+    <div class="body" id="overlayBody"></div>
+    <button class="btn" id="overlayBtn">Start</button>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="btn" id="muteBtn" aria-label="Mute sound">🔊</button>
+  <a href="index.html">← All games</a>
+</div>
+<div class="store-warn" id="storeWarn">⚠ This browser blocks storage for local files, so the best score can't be kept between visits.</div>
+
+</div>
+
+<aside class="panel" id="panel" aria-label="Game settings">
+  <h2>Settings <button class="btn close" id="panelClose" aria-label="Close settings">✕</button></h2>
+
+  <div class="lab"><span>Start level</span><span id="lvlVal">1</span></div>
+  <input type="range" id="lvlIn" min="1" max="15" step="1" value="1" aria-label="Start level">
+
+  <div class="lab"><span>Flash time</span></div>
+  <div class="seg" id="speedSeg">
+    <button data-speed="slow">Slow</button>
+    <button data-speed="normal">Normal</button>
+    <button data-speed="fast">Fast</button>
+    <button data-speed="turbo">Turbo</button>
+  </div>
+
+  <div class="lab"><span>Trials per game</span></div>
+  <div class="seg" id="trialSeg">
+    <button data-trials="8">8</button>
+    <button data-trials="12">12</button>
+    <button data-trials="16">16</button>
+    <button data-trials="20">20</button>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="autoIn"> Auto level-up</label>
+
+  <p class="hint">Level = tiles to remember (3 at level 1; grid grows 3×3 → 7×7). From level 5 tiles may flash one by one; from 6 grids can be taller than wide; from 8 a purple ⇄ "reverse" trial asks for the tiles that stayed dark; from 10 a blue ◆ decoy may flash (never tap it). Auto: perfect → up, miss → down. Changes apply from the next trial.</p>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+// ─── CONFIG & STATE ───
+const SLUG = 'glimpse-grid';
+const MAX_LEVEL = 15;                 // 17 tiles on a 7×7 grid
+const SPEEDS = { slow: 1.4, normal: 1, fast: 0.75, turbo: 0.55 };
+const TRIAL_OPTS = [8, 12, 16, 20];
+const SHAPES = [[3, 3], [4, 3], [4, 4], [5, 4], [5, 5], [6, 5], [6, 6], [7, 6], [7, 7]];   // [rows, cols]
+const RESERVED = 300;                 // fallback px height of everything except the board (portrait)
+const MAXW = 420;
+const TESTING = new URLSearchParams(location.search).has('selftest');
+// The self-test uses its own keys so it never touches real scores or settings
+const BEST_KEY = TESTING ? 'brain.__selftest.' + SLUG + '.best' : 'brain.' + SLUG + '.best';
+const SETTINGS_KEY = 'brain.' + SLUG + '.settings';
+
+let level = 1, peak = 1, trial = 0, score = 0, best = 0, phase = 'start';
+let cur = null, tapped = new Set(), trialHits = 0, prevKey = '';
+let correctTaps = 0, totalTaps = 0, perfects = 0, largest = 0;
+let cells = [], gridR = 3, gridC = 3, drawerOpen = false;
+
+// ─── STORAGE ───
+function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } }
+function storageWorks() {
+  try { const k = 'brain.__probe'; localStorage.setItem(k, '1'); const ok = localStorage.getItem(k) === '1'; localStorage.removeItem(k); return ok; }
+  catch (e) { return false; }
+}
+function readBest() { return parseInt(load(BEST_KEY, '0'), 10) || 0; }
+// Saved the moment a new best is reached, so quitting mid-game never loses it
+function commitBest() {
+  if (score > best) best = score;
+  if (best > readBest()) save(BEST_KEY, best);
+}
+function sanitizeSettings(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const lv = parseInt(s.start, 10);
+  return {
+    start: lv >= 1 && lv <= MAX_LEVEL ? lv : 1,
+    speed: Object.prototype.hasOwnProperty.call(SPEEDS, s.speed) ? s.speed : 'normal',
+    trials: TRIAL_OPTS.includes(Number(s.trials)) ? Number(s.trials) : 12,
+    auto: s.auto !== false,
+  };
+}
+function loadSettings() {
+  if (TESTING) return sanitizeSettings({});
+  try { return sanitizeSettings(JSON.parse(load(SETTINGS_KEY, '{}'))); } catch (e) { return sanitizeSettings({}); }
+}
+function saveSettings() { if (!TESTING) save(SETTINGS_KEY, JSON.stringify(settings)); }
+let settings = loadSettings();
+
+// ─── AUDIO ───
+let actx = null;
+let muted = load('brain.muted', '0') === '1';
+function ensureAudio() {
+  if (TESTING) return;
+  if (actx) { if (actx.state === 'suspended') actx.resume().catch(() => {}); return; }
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+}
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.07, delay = 0) {
+  if (muted || !actx) return;
+  try {
+    const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const sndTap = () => beep(520, 0.07, 'sine', 0.05);
+const sndGood = () => { beep(660, 0.1); beep(880, 0.14, 'sine', 0.07, 0.09); };
+const sndBad = () => beep(200, 0.25, 'triangle', 0.08);
+
+// ─── TIMERS (pausable: tab hidden or settings drawer open) ───
+const timers = new Map();
+let timerSeq = 0, timersPaused = false;
+function later(fn, ms) {
+  const k = ++timerSeq, t = { fn, due: performance.now() + ms, rem: ms, h: null };
+  timers.set(k, t);
+  if (!timersPaused) t.h = setTimeout(() => { timers.delete(k); fn(); }, ms);
+  return k;
+}
+function clearTimers() { timers.forEach(t => clearTimeout(t.h)); timers.clear(); }
+function pauseTimers() {
+  if (timersPaused) return;
+  timersPaused = true;
+  const now = performance.now();
+  timers.forEach(t => { clearTimeout(t.h); t.rem = Math.max(0, t.due - now); });
+}
+function resumeTimers() {
+  if (!timersPaused) return;
+  timersPaused = false;
+  const now = performance.now();
+  timers.forEach((t, k) => { t.due = now + t.rem; t.h = setTimeout(() => { timers.delete(k); t.fn(); }, t.rem); });
+}
+function syncPause() { (document.hidden || drawerOpen) ? pauseTimers() : resumeTimers(); }
+
+// ─── PURE LOGIC ───
+function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
+function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function tilesForLevel(l) { return l + 2; }
+function gridForTiles(t) { for (let n = 3; n <= 7; n++) if (t <= Math.floor(n * n * 0.45)) return n; return 7; }
+// grid shape: square by default; from level 6 sometimes one row taller than wide (density kept 30–45 %)
+function gridDims(t, l, r = Math.random) {
+  const n = gridForTiles(t);
+  if (l >= 6 && r() < 0.5) {
+    const tall = SHAPES.filter(([R, C]) => R === C + 1 && t / (R * C) >= 0.3 && t / (R * C) <= 0.45);
+    if (tall.length) return pick(tall, r);
+  }
+  return [n, n];
+}
+function flashMs(l, spd = 1) { return Math.round(Math.max(350, Math.max(600, 1250 - (l - 1) * 50) * spd)); }
+function seqStepMs(l, spd = 1) { return Math.round(Math.max(200, (520 - l * 14) * spd)); }
+function genPattern(cellsN, count, rng = Math.random) {
+  const idx = Array.from({ length: cellsN }, (_, i) => i);
+  for (let i = 0; i < count; i++) { const j = i + Math.floor(rng() * (idx.length - i)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  return idx.slice(0, count).sort((a, b) => a - b);
+}
+// presentation: all at once · one by one · reverse (tap the dark ones) · with a decoy tile
+function modeFor(l, r) {
+  if (l < 5) return 'flash';
+  if (l < 8) return pick(['flash', 'sequence'], r);
+  if (l < 10) return pick(['flash', 'sequence', 'reverse'], r);
+  return pick(['flash', 'sequence', 'reverse', 'distractor'], r);
+}
+function genTrial(l, r, prev = '') {
+  const t = tilesForLevel(l);
+  let R, C, tiles, key;
+  for (let k = 0; k < 30; k++) {
+    [R, C] = gridDims(t, l, r);
+    tiles = genPattern(R * C, t, r);
+    key = R + 'x' + C + ':' + tiles.join(',');
+    if (key !== prev) break;
+  }
+  const mode = modeFor(l, r), set = new Set(tiles);
+  let decoy = -1;
+  if (mode === 'distractor') { const free = []; for (let i = 0; i < R * C; i++) if (!set.has(i)) free.push(i); decoy = pick(free, r); }
+  // what is shown lit: the targets, or (reverse) every other tile
+  const shown = mode === 'reverse' ? Array.from({ length: R * C }, (_, i) => i).filter(i => !set.has(i)) : tiles;
+  return { R, C, tiles, set, shown, order: shuffle(tiles.slice(), r), mode, decoy, key };
+}
+function nextLevel(l, perfect, auto = true) { if (!auto) return l; return perfect ? Math.min(MAX_LEVEL, l + 1) : Math.max(1, l - 1); }
+function tapPoints(l) { return l; }
+function perfectBonus(l) { return 5 * l; }
+function accuracyPct(c, t) { return t ? Math.round(100 * c / t) : 0; }
+// cell index from a point inside the grid box (gaps included, so each hit area is a full grid step)
+function cellAt(x, y, w, h, R, C = R) { if (x < 0 || y < 0 || x >= w || y >= h) return -1; return Math.floor(y / h * R) * C + Math.floor(x / w * C); }
+
+// ─── LAYOUT (pure sizing + DOM apply) ───
+function isCompact(vw, vh) { return vw > vh && vh <= 520; }
+function isWide(vw, vh) { return !isCompact(vw, vh) && vw >= 760; }
+function computeSide(vw, vh, reserved, compact, wide) {
+  const s = compact ? Math.min(MAXW, vh - 28, vw - 300) : Math.min(MAXW, vw * 0.92, vh - reserved, wide ? vw - 290 : Infinity);
+  return Math.max(150, Math.floor(s));
+}
+
+// ─── DOM ───
+const $ = id => document.getElementById(id);
+const appEl = $('app'), boardEl = $('board'), gridEl = $('grid'), markEl = $('mark'), ringEl = $('ring');
+const scoreEl = $('score'), bestEl = $('best'), lvlEl = $('lvl');
+const overlayEl = $('overlay'), overlayText = $('overlayText'), overlayBody = $('overlayBody'), overlayBtn = $('overlayBtn');
+const trialInfo = $('trialInfo'), phaseInfo = $('phaseInfo');
+const muteBtn = $('muteBtn'), newGameBtn = $('newGameBtn'), gearBtn = $('gearBtn');
+const panelEl = $('panel'), panelClose = $('panelClose'), scrimEl = $('scrim');
+const lvlIn = $('lvlIn'), lvlVal = $('lvlVal'), autoIn = $('autoIn'), speedSeg = $('speedSeg'), trialSeg = $('trialSeg');
+const storeWarn = $('storeWarn');
+
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const compact = isCompact(vw, vh), wide = isWide(vw, vh);
+  document.body.classList.toggle('compact', compact);
+  document.body.classList.toggle('wide', wide);
+  if (wide && drawerOpen) closeDrawer();
+  const cs = getComputedStyle(document.body);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const reserved = compact ? RESERVED : (appEl.offsetHeight - boardEl.offsetHeight + padY) || RESERVED;
+  const side = computeSide(vw, vh, reserved, compact, wide);
+  document.documentElement.style.setProperty('--side', side + 'px');
+  document.documentElement.style.setProperty('--w', Math.floor(Math.min(vw * 0.92, Math.max(side, 330))) + 'px');
+  styleGrid();
+}
+let layoutTimer = 0;
+function scheduleLayout() { clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 120); }
+window.addEventListener('resize', scheduleLayout);
+window.addEventListener('orientationchange', scheduleLayout);
+
+// ─── RENDER ───
+function styleGrid() {
+  const side = boardEl.clientWidth || 300, inner = side - 12;
+  const gap = Math.max(3, Math.round(side / (gridR * 12)));
+  const w = inner * gridC / gridR;                          // keep cells square on tall grids
+  const sx = 6 + (inner - w) / 2;
+  gridEl.style.inset = `6px ${sx}px`;
+  gridEl.style.gap = gap + 'px';
+  gridEl.style.fontSize = Math.round(side * 0.42 / gridR) + 'px';
+}
+function buildGrid(R, C = R) {
+  gridR = R; gridC = C;
+  gridEl.innerHTML = '';
+  gridEl.style.gridTemplateColumns = `repeat(${C}, 1fr)`;
+  gridEl.style.gridTemplateRows = `repeat(${R}, 1fr)`;
+  styleGrid();
+  cells = [];
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < R * C; i++) { const c = document.createElement('div'); c.className = 'cell'; frag.appendChild(c); cells.push(c); }
+  gridEl.appendChild(frag);
+}
+function setCell(i, cls, sym) { const c = cells[i]; if (!c) return; c.className = 'cell ' + cls; c.textContent = sym || ''; }
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  bestEl.textContent = Math.max(best, score);
+  trialInfo.textContent = `Trial ${trial}/${settings.trials}`;
+  lvlEl.textContent = 'Lv ' + level;
+}
+function bumpLevel(change) {
+  if (!change) return;
+  lvlEl.classList.remove('bump-up', 'bump-down');
+  void lvlEl.offsetWidth;
+  lvlEl.classList.add(change > 0 ? 'bump-up' : 'bump-down');
+}
+function setPhaseText(t) { phaseInfo.textContent = t; }
+function showMark(glyph, color) {
+  markEl.textContent = glyph; markEl.style.color = color;
+  markEl.classList.remove('show'); void markEl.offsetWidth; markEl.classList.add('show');
+}
+function flash(ok) {
+  ringEl.classList.remove('rev');
+  ringEl.classList.toggle('bad', !ok);
+  ringEl.classList.add('show');
+  showMark(ok ? '✓' : '✗', ok ? '#34d399' : '#f87171');
+  later(() => ringEl.classList.remove('show'), 500);
+  ok ? sndGood() : sndBad();
+}
+function showOverlay(title, html, btn) { overlayText.textContent = title; overlayBody.innerHTML = html; overlayBtn.textContent = btn; overlayEl.classList.add('show'); }
+function hideOverlay() { overlayEl.classList.remove('show'); }
+function startScreen() {
+  showOverlay('Glimpse Grid',
+    'Some tiles light up for a moment.<br>Tap every tile that was lit (any order).<br>' +
+    'Purple ⇄ round: tap the tiles that stayed dark.<br>Never tap a blue ◆. Space / Enter: start, next.', `Start · Level ${settings.start}`);
+}
+
+// ─── GAME FLOW ───
+function resetGame() {
+  clearTimers();
+  level = settings.start; peak = level; trial = 0; score = 0;
+  correctTaps = 0; totalTaps = 0; perfects = 0; largest = 0;
+  cur = null; tapped = new Set(); trialHits = 0;
+  best = readBest();
+  ringEl.classList.remove('show');
+  boardEl.classList.remove('reverse');
+  updateHUD();
+}
+function showStart() {
+  resetGame();
+  phase = 'start';
+  buildGrid(gridForTiles(tilesForLevel(level)));
+  setPhaseText('');
+  startScreen();
+}
+function newGame() {
+  ensureAudio();
+  closeDrawer();
+  resetGame();
+  hideOverlay();
+  nextTrial();
+}
+function nextTrial() {
+  if (trial >= settings.trials) { endGame(); return; }
+  trial++;
+  cur = genTrial(level, Math.random, prevKey);
+  prevKey = cur.key;
+  tapped = new Set(); trialHits = 0;
+  buildGrid(cur.R, cur.C);
+  const rev = cur.mode === 'reverse';
+  boardEl.classList.toggle('reverse', rev);
+  phase = 'show';
+  updateHUD();
+  const spd = SPEEDS[settings.speed], t = cur.tiles.length;
+  const toInput = () => { phase = 'input'; setPhaseText(rev ? `⇄ Tap the ${t} DARK tiles` : `Tap ${t} tiles`); };
+  let lead = 450;
+  if (rev) {                                               // clear cue before a reverse trial
+    lead = 1000;
+    setPhaseText('⇄ Reverse: remember the DARK tiles');
+    ringEl.classList.remove('bad'); ringEl.classList.add('rev', 'show');
+    showMark('⇄', '#a78bfa');
+    beep(330, 0.1, 'triangle', 0.05); beep(440, 0.1, 'triangle', 0.05, 0.1);
+  } else setPhaseText('Get ready…');
+  later(() => {
+    ringEl.classList.remove('show');
+    if (cur.mode === 'sequence') {
+      setPhaseText('Watch them one by one…');
+      const step = seqStepMs(level, spd);
+      cur.order.forEach((i, k) => {
+        later(() => { setCell(i, 'lit', '★'); beep(600 + k * 30, 0.05, 'sine', 0.035); }, k * (step + 70));
+        later(() => setCell(i, '', ''), k * (step + 70) + step);
+      });
+      later(toInput, t * (step + 70));
+    } else {
+      setPhaseText(rev ? '⇄ Which tiles stay dark?' : 'Memorise!');
+      cur.shown.forEach(i => setCell(i, 'lit', rev ? '' : '★'));
+      if (cur.decoy >= 0) setCell(cur.decoy, 'decoy', '◆');
+      beep(740, 0.08, 'sine', 0.04);
+      later(() => {
+        cur.shown.forEach(i => setCell(i, '', ''));
+        if (cur.decoy >= 0) setCell(cur.decoy, '', '');
+        toInput();
+      }, flashMs(level, spd) + (rev ? 300 : 0));
+    }
+  }, lead);
+}
+function onCellTap(i) {
+  if (phase !== 'input' || drawerOpen || !cur || tapped.has(i) || i < 0 || i >= cells.length) return;
+  tapped.add(i);
+  totalTaps++;
+  if (cur.set.has(i)) {
+    correctTaps++; trialHits++;
+    score += tapPoints(level);
+    setCell(i, 'hit', '✓');
+    if (trialHits === cur.set.size) {
+      perfects++;
+      largest = Math.max(largest, cur.set.size);
+      score += perfectBonus(level);
+      finishTrial(true);
+    } else sndTap();
+  } else {
+    setCell(i, 'wrong', '✗');
+    cur.tiles.forEach(p => { if (!tapped.has(p)) setCell(p, 'miss', '●'); });
+    finishTrial(false);
+  }
+  if (score > best) commitBest();
+  updateHUD();
+}
+function finishTrial(ok) {
+  phase = 'feedback';
+  flash(ok);
+  setPhaseText(ok ? 'Perfect!' : 'Missed');
+  const old = level;
+  level = nextLevel(level, ok, settings.auto);
+  peak = Math.max(peak, level);
+  updateHUD();
+  bumpLevel(level - old);
+  later(() => {
+    if (trial >= settings.trials) { endGame(); return; }
+    phase = 'between';
+    setPhaseText('Tap / Space: next');
+    later(advance, 1800);
+  }, ok ? 700 : 1300);
+}
+function advance() { if (phase !== 'between' || drawerOpen) return; clearTimers(); nextTrial(); }
+function endGame() {
+  clearTimers();
+  phase = 'end';
+  commitBest();
+  updateHUD();
+  boardEl.classList.remove('reverse');
+  setPhaseText('Done');
+  showOverlay('Game Over',
+    `Score: <b>${score}</b> · Best: <b>${best}</b><br>` +
+    `Highest level: <b>${peak}</b><br>` +
+    `Largest pattern recalled: <b>${largest || '–'}</b>${largest ? ' tiles' : ''}<br>` +
+    `Perfect trials: <b>${perfects}/${trial}</b><br>` +
+    `Accuracy: <b>${accuracyPct(correctTaps, totalTaps)}%</b>`, 'Play Again');
+}
+
+// ─── SETTINGS PANEL ───
+function renderPanel() {
+  lvlIn.value = settings.start; lvlVal.textContent = settings.start; autoIn.checked = settings.auto;
+  speedSeg.querySelectorAll('button').forEach(b => { const on = b.dataset.speed === settings.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  trialSeg.querySelectorAll('button').forEach(b => { const on = Number(b.dataset.trials) === settings.trials; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+function openDrawer() { drawerOpen = true; panelEl.classList.add('open'); scrimEl.classList.add('show'); syncPause(); }
+function closeDrawer() {
+  if (!drawerOpen) return;
+  drawerOpen = false; panelEl.classList.remove('open'); scrimEl.classList.remove('show'); syncPause();
+}
+lvlIn.addEventListener('input', () => {
+  settings.start = parseInt(lvlIn.value, 10) || 1;
+  lvlVal.textContent = settings.start;
+  saveSettings();
+  const old = level;
+  level = settings.start; peak = Math.max(peak, level);       // applies from the next trial
+  updateHUD(); bumpLevel(level - old);
+  if (phase === 'start') { buildGrid(gridForTiles(tilesForLevel(level))); startScreen(); }
+});
+autoIn.addEventListener('change', () => { settings.auto = autoIn.checked; saveSettings(); });
+speedSeg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; settings.speed = b.dataset.speed; saveSettings(); renderPanel(); b.blur(); });
+trialSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  settings.trials = Number(b.dataset.trials); saveSettings(); renderPanel(); b.blur();
+  updateHUD();
+});
+gearBtn.addEventListener('click', () => { gearBtn.blur(); openDrawer(); });
+panelClose.addEventListener('click', closeDrawer);
+scrimEl.addEventListener('click', closeDrawer);
+
+// ─── INPUT ───
+document.addEventListener('pointerdown', ensureAudio, true);
+gridEl.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (drawerOpen) return;
+  if (phase === 'between') { advance(); return; }
+  if (phase !== 'input') return;
+  const r = gridEl.getBoundingClientRect();
+  onCellTap(cellAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height, gridR, gridC));
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawer(); return; }
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (drawerOpen) return;
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (phase === 'start' || phase === 'end') newGame();
+  else if (phase === 'between') advance();
+});
+document.addEventListener('visibilitychange', () => { syncPause(); if (document.hidden) commitBest(); });
+window.addEventListener('pagehide', commitBest);
+
+newGameBtn.addEventListener('click', () => { newGameBtn.blur(); newGame(); });
+overlayBtn.addEventListener('click', () => { overlayBtn.blur(); newGame(); });
+function renderMute() { muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound'); }
+muteBtn.addEventListener('click', () => { muted = !muted; save('brain.muted', muted ? '1' : '0'); renderMute(); muteBtn.blur(); });
+
+// ─── SELF TEST ───
+function runSelfTest() {
+  const res = [];
+  const check = (name, fn) => { let ok = false; try { ok = !!fn(); } catch (e) { ok = false; name += ' (' + e.message + ')'; } res.push((ok ? 'ok   ' : 'FAIL ') + name); };
+  const rng = mulberry32(42);
+
+  // patterns & level bands
+  check('patterns: right count, unique, in range (2000 samples)', () => {
+    for (let k = 0; k < 2000; k++) {
+      const l = 1 + Math.floor(rng() * MAX_LEVEL), t = genTrial(l, rng), N = t.R * t.C;
+      if (t.tiles.length !== tilesForLevel(l) || t.set.size !== t.tiles.length) return false;
+      if (t.tiles.some(i => i < 0 || i >= N)) return false;
+      if (t.order.length !== t.tiles.length || !t.order.every(i => t.set.has(i))) return false;
+      if (t.mode === 'distractor' && (t.decoy < 0 || t.set.has(t.decoy) || t.decoy >= N)) return false;
+      if (t.mode !== 'distractor' && t.decoy !== -1) return false;
+      if (t.mode === 'reverse' && (t.shown.length !== N - t.tiles.length || t.shown.some(i => t.set.has(i)))) return false;
+      if (t.mode !== 'reverse' && t.shown !== t.tiles) return false;
+    }
+    return true;
+  });
+  check('never the same pattern twice in a row (1000 trials, 3x3)', () => { let prev = ''; for (let k = 0; k < 1000; k++) { const t = genTrial(1, rng, prev); if (t.key === prev) return false; prev = t.key; } return true; });
+  check('start is 3x3 with 3 tiles; level 15 = 7x7', () => tilesForLevel(1) === 3 && gridForTiles(3) === 3 && gridForTiles(tilesForLevel(MAX_LEVEL)) === 7);
+  check('square grid grows 3..7 monotonically with level', () => {
+    let prev = 3; const seen = new Set();
+    for (let l = 1; l <= MAX_LEVEL; l++) { const n = gridForTiles(tilesForLevel(l)); if (n < prev) return false; prev = n; seen.add(n); }
+    return [3, 4, 5, 6, 7].every(n => seen.has(n));
+  });
+  check('lit density 30-45% for every shape (above 3x3)', () => {
+    for (let k = 0; k < 1500; k++) { const l = 1 + (k % MAX_LEVEL), t = tilesForLevel(l), [R, C] = gridDims(t, l, rng), d = t / (R * C);
+      if (d > 0.45 || (R * C > 9 && d < 0.30)) return false; }
+    return true;
+  });
+  check('tall grids (rows > cols) only from level 6, and they do appear', () => {
+    const tallAt = l => Array.from({ length: 200 }, () => gridDims(tilesForLevel(l), l, rng)).some(([R, C]) => R > C);
+    return !tallAt(4) && !tallAt(5) && tallAt(6) && tallAt(9);
+  });
+  check('level bands: plain <5, one-by-one 5+, reverse 8+, decoy 10+', () => {
+    const modes = l => new Set(Array.from({ length: 300 }, () => modeFor(l, rng)));
+    const a = modes(4), b = modes(6), c = modes(9), d = modes(12);
+    return a.size === 1 && a.has('flash') && b.has('sequence') && !b.has('reverse') && c.has('reverse') && !c.has('distractor') && d.has('distractor');
+  });
+  check('flash time: shrinks with level, speed setting scales it, floors hold', () =>
+    flashMs(1) >= 1150 && flashMs(1) <= 1250 && flashMs(5) < flashMs(1) && flashMs(99) === 600 &&
+    flashMs(3, SPEEDS.turbo) < flashMs(3) && flashMs(3, SPEEDS.slow) > flashMs(3) && flashMs(99, SPEEDS.turbo) >= 350 && seqStepMs(15, SPEEDS.turbo) >= 200);
+  check('auto level: up on perfect, down on miss, capped 1..15', () => nextLevel(3, true) === 4 && nextLevel(3, false) === 2 && nextLevel(1, false) === 1 && nextLevel(MAX_LEVEL, true) === MAX_LEVEL);
+  check('auto off: level fixed', () => nextLevel(5, true, false) === 5 && nextLevel(5, false, false) === 5);
+  check('scoring: taps x level + perfect bonus', () => tilesForLevel(4) * tapPoints(4) + perfectBonus(4) === 6 * 4 + 20);
+  check('accuracy percent', () => accuracyPct(3, 4) === 75 && accuracyPct(0, 0) === 0);
+  check('hit test maps points to cells (square + tall grids)', () => cellAt(0, 0, 300, 300, 3) === 0 && cellAt(299, 299, 300, 300, 3) === 8 &&
+    cellAt(150, 10, 300, 300, 3) === 1 && cellAt(-1, 5, 300, 300, 3) === -1 && cellAt(299, 299, 240, 300, 5, 4) === -1 && cellAt(239, 299, 240, 300, 5, 4) === 19);
+
+  // settings
+  check('settings sanitised', () => { const s = sanitizeSettings({ start: 99, speed: 'warp', trials: 7, auto: 'yes' }); return s.start === 1 && s.speed === 'normal' && s.trials === 12 && s.auto === true; });
+  check('settings kept when valid', () => { const s = sanitizeSettings({ start: 9, speed: 'turbo', trials: 20, auto: false }); return s.start === 9 && s.speed === 'turbo' && s.trials === 20 && s.auto === false; });
+  check('level slider sets live level + Lv chip', () => {
+    lvlIn.value = '7'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    const ok = level === 7 && settings.start === 7 && lvlEl.textContent === 'Lv 7' && cells.length === 25;
+    lvlIn.value = '1'; lvlIn.dispatchEvent(new Event('input', { bubbles: true }));
+    return ok;
+  });
+  check('flash + trials buttons update settings', () => {
+    speedSeg.querySelector('[data-speed="fast"]').click(); trialSeg.querySelector('[data-trials="16"]').click();
+    const ok = settings.speed === 'fast' && settings.trials === 16 && speedSeg.querySelector('.on').dataset.speed === 'fast' && trialInfo.textContent.endsWith('/16');
+    settings = sanitizeSettings({}); renderPanel(); return ok;
+  });
+
+  // best score saved mid-game and kept through New Game
+  const canStore = storageWorks();
+  save(BEST_KEY, 0);
+  resetGame();
+  cur = genTrial(1, mulberry32(5)); buildGrid(cur.R, cur.C); phase = 'input';
+  onCellTap(cur.tiles[0]);
+  check('tap on lit tile scores; new best saved immediately', () => score === 1 && (!canStore || readBest() === 1));
+  onCellTap(cur.tiles[0]);
+  check('repeat tap on same tile ignored', () => totalTaps === 1);
+  newGame(); clearTimers();
+  check('best survives New Game', () => !canStore || (best === 1 && bestEl.textContent === '1' && score === 0));
+  try { localStorage.removeItem(BEST_KEY); } catch (e) {}
+
+  check('drawer open pauses timers and blocks taps; close resumes', () => {
+    later(() => {}, 10000); openDrawer();
+    phase = 'input'; const before = totalTaps; onCellTap(0);
+    const p = timersPaused && totalTaps === before; closeDrawer(); const r = !timersPaused; clearTimers(); return p && r;
+  });
+
+  // responsive sizing
+  const fits = (vw, vh) => { const c = isCompact(vw, vh), w = isWide(vw, vh), s = computeSide(vw, vh, RESERVED, c, w);
+    return s > 0 && s <= vw && s <= vh && (c ? s + 300 <= vw : s + RESERVED <= vh) && (!w || s + 264 <= vw); };
+  check('board fits 360x640 phone (drawer), tiles >= 44px at 7x7', () => fits(360, 640) && !isWide(360, 640) && (computeSide(360, 640, RESERVED, false, false) - 12) / 7 >= 44);
+  check('board fits 640x360 / 740x360 landscape (compact)', () => fits(640, 360) && isCompact(640, 360) && fits(740, 360) && (computeSide(740, 360, RESERVED, true, false) - 12) / 7 >= 44);
+  check('board fits 1440x900 + 768x1024 (side panel)', () => fits(1440, 900) && isWide(1440, 900) && fits(768, 1024) && isWide(768, 1024));
+
+  showStart();
+  check('no audio or timers started by the self-test', () => actx === null && timers.size === 0);
+
+  const pass = res.filter(r => r.startsWith('ok')).length;
+  const pre = document.createElement('pre');
+  pre.id = 'selftest';
+  pre.textContent = `PASS ${pass}/${res.length}\n` + res.join('\n');
+  document.body.appendChild(pre);
+}
+
+// ─── START ───
+renderMute();
+renderPanel();
+storeWarn.classList.toggle('show', !storageWorks());
+layout();
+showStart();
+if (new URLSearchParams(location.search).has('openpanel') && !document.body.classList.contains('wide')) openDrawer();
+if (TESTING) runSelfTest();
+</script>
+</body>
+</html>
